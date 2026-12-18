@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 *.local
+windows/.cache
+windows/.stage
+windows/payload
+windows/Jianghan-Setup-x64.exe
+windows/icon.ico
 
 # Editor directories and files
 .vscode/*

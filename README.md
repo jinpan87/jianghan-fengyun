@@ -29,6 +29,28 @@ npm run dev
 - `src/ui/` Canvas 大地图与界面
 - 存档：浏览器 `localStorage`
 
-## 打包说明
+## 技术选型（当前）
 
-`npm run build` 生成 `dist/`。后续可用 Electron / 系统 WebView 外壳再打 Windows 安装包；本仓库首版先保证逻辑与浏览器可玩。
+| 类别 | 选型 |
+|---|---|
+| 运行形态 | 单机离线；浏览器可玩，Windows 用 Electron 壳 |
+| 语言 | TypeScript |
+| 界面 | HTML + CSS + Canvas 2D |
+| 构建 | Vite 8 |
+| 测试 | Vitest |
+| 游戏逻辑 | 自研 `src/sim/`（无 Unity / Godot） |
+| 地图 | 六边格逻辑 + Canvas 2.5D 绘制 |
+| 存档 | 浏览器 / Electron 内 `localStorage` |
+| Windows 安装包 | Electron 45（win32-x64）+ NSIS |
+| 辅助脚本 | Bash、Python（可选地形工具） |
+
+说明：规则设计里曾比较过 Java/libGDX 与 Godot；当前可玩原型采用 **TypeScript + Vite + Canvas**，便于快速验证手感与公式。若以后要更强的桌面原生渲染，可再迁引擎，逻辑层已相对独立。
+
+## Windows 安装包
+
+```bash
+npm install
+./windows/build.sh /path/to/Jianghan-Setup-x64.exe
+```
+
+安装包为当前用户目录安装（无需管理员），会创建开始菜单与桌面快捷方式，可卸载。玩家电脑不必预装 Node / Java。
