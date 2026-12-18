@@ -17,9 +17,9 @@ mkdir -p "$CACHE"
 rm -rf "$STAGE"
 mkdir -p "$PAYLOAD"
 
-echo "==> 构建网页资源（Electron 需相对路径）"
+echo "==> 构建静态网页资源（Electron）"
 cd "$ROOT"
-VITE_BASE=./ npm run build
+ELECTRON_EXPORT=1 npm run build
 
 echo "==> 下载 Electron ${ELECTRON_VERSION} (win32-x64)"
 if [[ ! -f "$ZIP_PATH" ]]; then
@@ -36,7 +36,7 @@ rm -rf "$PAYLOAD/resources/default_app.asar"
 mkdir -p "$PAYLOAD/resources/app/www"
 cp "$WIN/app/package.json" "$PAYLOAD/resources/app/"
 cp "$WIN/app/main.js" "$PAYLOAD/resources/app/"
-cp -a "$ROOT/dist/." "$PAYLOAD/resources/app/www/"
+cp -a "$ROOT/out/." "$PAYLOAD/resources/app/www/"
 
 echo "==> 精简运行时（Canvas 游戏不需要的组件）"
 rm -rf "$PAYLOAD/locales"

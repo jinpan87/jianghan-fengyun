@@ -1,25 +1,30 @@
 {
   "name": "jianghan-fengyun",
+  "version": "0.2.1",
   "private": true,
-  "version": "0.2.0",
-  "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 4731",
-    "build": "vite build",
-    "typecheck": "tsc --noEmit",
-    "preview": "vite preview --host 127.0.0.1 --port 4732",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "dev": "next dev --hostname 127.0.0.1 --port 4731",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4731",
+    "lint": "eslint"
   },
   "engines": {
     "node": ">=20"
   },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "prettier": "^3.10.3",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.3",
-    "vitest": "^3.2.4"
+  "dependencies": {
+    "next": "15.5.9",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
   },
-  "dependencies": {}
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.9",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
 }

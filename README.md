@@ -35,16 +35,15 @@ npm run dev
 |---|---|
 | 运行形态 | 单机离线；浏览器可玩，Windows 用 Electron 壳 |
 | 语言 | TypeScript |
-| 界面 | HTML + CSS + Canvas 2D |
-| 构建 | Vite 8 |
-| 测试 | Vitest |
-| 游戏逻辑 | 自研 `src/sim/`（无 Unity / Godot） |
+| Web 框架 | Next.js 15（App Router） |
+| 界面 | HTML + CSS + Canvas 2D（客户端挂载） |
+| 游戏逻辑 | 自研 `src/game/sim/` |
 | 地图 | 六边格逻辑 + Canvas 2.5D 绘制 |
 | 存档 | 浏览器 / Electron 内 `localStorage` |
 | Windows 安装包 | Electron 45（win32-x64）+ NSIS |
 | 辅助脚本 | Bash、Python（可选地形工具） |
 
-说明：规则设计里曾比较过 Java/libGDX 与 Godot；当前可玩原型采用 **TypeScript + Vite + Canvas**，便于快速验证手感与公式。若以后要更强的桌面原生渲染，可再迁引擎，逻辑层已相对独立。
+说明：规则演算与 UI 分离；网页托管走 Next.js，桌面安装包用静态导出塞进 Electron。
 
 ## Windows 安装包
 

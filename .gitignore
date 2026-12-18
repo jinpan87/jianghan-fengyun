@@ -10,17 +10,19 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+out
+.next
 *.local
 windows/.cache
 windows/.stage
 windows/payload
 windows/Jianghan-Setup-x64.exe
 windows/icon.ico
+.vite
 
 # 大文件由 publish-app 单独上传，不进 git
 public/__cursor/assets/**
 !public/__cursor/assets/.gitkeep
-
 
 # Editor directories and files
 .vscode/*
