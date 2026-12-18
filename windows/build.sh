@@ -19,7 +19,7 @@ mkdir -p "$PAYLOAD"
 
 echo "==> 构建静态网页资源（Electron）"
 cd "$ROOT"
-ELECTRON_EXPORT=1 npm run build
+npm run build
 
 echo "==> 下载 Electron ${ELECTRON_VERSION} (win32-x64)"
 if [[ ! -f "$ZIP_PATH" ]]; then

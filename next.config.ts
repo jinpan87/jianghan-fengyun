@@ -1,8 +1,11 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // Electron 离线包需要静态导出目录
-  ...(process.env.ELECTRON_EXPORT === '1' ? { output: 'export' as const } : {}),
+  // 静态导出：托管与 Electron 都使用 out/
+  output: 'export',
+  images: {
+    unoptimized: true,
+  },
 };
 
 export default nextConfig;
