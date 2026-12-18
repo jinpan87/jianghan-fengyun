@@ -48,7 +48,7 @@ npm run dev
 
 ## Windows 安装包
 
-在线下载：打开已发布站点的「下载安装包」页（`/download.html`），文件托管在 `/__cursor/assets/Jianghan-Setup-x64.exe`。
+在线下载：打开已发布站点的「下载安装包」页（`/download.html`）。安装包以数据分片托管在 `/__cursor/assets/`，页面会自动拼接并校验后保存为 `Jianghan-Setup-x64.exe`。
 
 本地重新打包：
 
