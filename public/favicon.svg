@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="8" fill="#1b3a2c"/>
+  <path d="M12 44 L32 12 L52 44 Z" fill="none" stroke="#c6a15b" stroke-width="3"/>
+  <text x="32" y="46" text-anchor="middle" font-size="18" fill="#e7ecd8" font-family="serif">漢</text>
+</svg>
