@@ -26,6 +26,7 @@ root.innerHTML = `
     <div class="brand">江汉风云</div>
     <div class="meta" id="meta"></div>
     <div class="row">
+      <a class="btn" id="btn-download" href="./download.html">下载安装包</a>
       <button class="btn" id="btn-save">存档</button>
       <button class="btn" id="btn-load">读档</button>
       <button class="btn" id="btn-new">新局</button>
@@ -47,6 +48,11 @@ root.innerHTML = `
 let world: WorldState = loadWorld() ?? createJianghanCampaign('liu');
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
 const map = new MapView(canvas, world);
+
+// Electron 桌面版已内置游戏，隐藏网页安装包入口
+if (/Electron/i.test(navigator.userAgent)) {
+  document.querySelector('#btn-download')?.remove();
+}
 
 function playerFaction() {
   return world.factions.find((f) => f.isPlayer)!;

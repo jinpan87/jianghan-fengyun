@@ -48,9 +48,13 @@ npm run dev
 
 ## Windows 安装包
 
+在线下载：打开已发布站点的「下载安装包」页（`/download.html`），文件托管在 `/__cursor/assets/Jianghan-Setup-x64.exe`。
+
+本地重新打包：
+
 ```bash
 npm install
-./windows/build.sh /path/to/Jianghan-Setup-x64.exe
+./windows/build.sh ./public/__cursor/assets/Jianghan-Setup-x64.exe
 ```
 
 安装包为当前用户目录安装（无需管理员），会创建开始菜单与桌面快捷方式，可卸载。玩家电脑不必预装 Node / Java。

@@ -17,6 +17,11 @@ windows/payload
 windows/Jianghan-Setup-x64.exe
 windows/icon.ico
 
+# 大文件由 publish-app 单独上传，不进 git
+public/__cursor/assets/**
+!public/__cursor/assets/.gitkeep
+
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
