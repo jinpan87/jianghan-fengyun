@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  // 静态导出：托管与 Electron 都使用 out/
+  // 静态站点输出到 out/，供托管与 Electron 共用
   output: 'export',
   images: {
     unoptimized: true,
