@@ -17,9 +17,9 @@ mkdir -p "$CACHE"
 rm -rf "$STAGE"
 mkdir -p "$PAYLOAD"
 
-echo "==> 构建网页资源"
+echo "==> 构建网页资源（Electron 需相对路径）"
 cd "$ROOT"
-npm run build
+VITE_BASE=./ npm run build
 
 echo "==> 下载 Electron ${ELECTRON_VERSION} (win32-x64)"
 if [[ ! -f "$ZIP_PATH" ]]; then
