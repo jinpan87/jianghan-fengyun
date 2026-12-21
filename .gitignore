@@ -1,36 +1,19 @@
-# Logs
-logs
+# Maven
+target/
+*.iml
+.idea/
+
+# 地形烘焙缓存
+tools/cache/
+
+# 本地日志与临时输出
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+err.txt
+out.txt
 
-node_modules
-dist
-dist-ssr
-out
-.next
-*.local
-windows/.cache
-windows/.stage
-windows/payload
-windows/Jianghan-Setup-x64.exe
-windows/icon.ico
-.vite
-
-# 大文件由 publish-app 单独上传，不进 git
-public/__cursor/assets/**
-!public/__cursor/assets/.gitkeep
-
-# Editor directories and files
+# Editor
 .vscode/*
 !.vscode/extensions.json
-.idea
 .DS_Store
 *.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.sw?

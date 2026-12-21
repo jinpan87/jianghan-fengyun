@@ -1,59 +1,46 @@
 # 江汉风云
 
-原创三国历史题材单机策略游戏原型（2.5D 大地图）。规则依据 [`docs/江汉风云-设计书-v0.2.md`](docs/江汉风云-设计书-v0.2.md)《底层业务与数值设计书 v0.2》：
+![江汉风云全国大地图：兴平元年，群雄割据](docs/images/china-map.png)
 
-- 君主制，旬初规划、逐日同步结算
-- 兵种：骑兵 / 步兵 / 枪兵 / 弓兵（骑克步、步克枪、枪克骑）
-- 一军一格 + 军内阵位；城内为兵种池，只限总兵力
-- 战斗全部在大地图进行，无战术小地图
-- 支持出征、行军、攻城、内政与简易电脑势力
+原创三国历史题材单机策略游戏。规则依据 [`docs/江汉风云-设计书-v0.3.md`](docs/江汉风云-设计书-v0.3.md)。旧版设计书在 [`docs/archive/`](docs/archive/)。
+
+全国六边格地图，城池、关隘、道路、部队共用一张 2.5D 大地图。逻辑在 `sim`，画面在 `core`，Windows 桌面启动在 `lwjgl3`。
 
 ## 本地运行
 
-```bash
-npm install
-npm test
-npm run dev
+需要 JDK 17 与 Maven。在仓库根目录执行：
+
+```bat
+run.bat
 ```
 
-浏览器打开终端提示的本地地址。操作：
+或：
 
-1. 拖拽平移地图，滚轮缩放
-2. 点击己方城池，在底部进行垦殖 / 兴商 / 安民 / 征兵
-3. 选择主将与目标格后「编队出征」
-4. 「结束规划并推演本旬」后，电脑同步行动并结算十日
+```bash
+mvn -B package
+java -Xmx3g -jar lwjgl3/target/jianghan-fengyun.jar
+```
 
-## 技术结构
+只跑规则测试：
 
-- `src/sim/` 纯逻辑（可单测）：战斗、内政、寻路、旬结、AI、剧本
-- `src/ui/` Canvas 大地图与界面
-- 存档：浏览器 `localStorage`
+```bash
+mvn -B -pl sim test
+```
 
-## 技术选型（当前）
+## 目录
 
-| 类别 | 选型 |
+| 路径 | 内容 |
 |---|---|
-| 运行形态 | 单机离线；浏览器可玩，Windows 用 Electron 壳 |
-| 语言 | TypeScript |
-| Web 框架 | Next.js 15（App Router） |
-| 界面 | HTML + CSS + Canvas 2D（客户端挂载） |
-| 游戏逻辑 | 自研 `src/game/sim/` |
-| 地图 | 六边格逻辑 + Canvas 2.5D 绘制 |
-| 存档 | 浏览器 / Electron 内 `localStorage` |
-| Windows 安装包 | Electron 45（win32-x64）+ NSIS |
-| 辅助脚本 | Bash、Python（可选地形工具） |
+| `sim/` | 纯 Java 游戏逻辑，不依赖 libGDX |
+| `sim/.../sim/world` | 六边格、地形、河流、道路、关隘与辖区 |
+| `sim/.../sim/campaign` | 一局状态、默认剧本、存档与检定 |
+| `sim/.../sim/city` `army` `battle` `economy` `officer` `diplomacy` `faction` `ai` | 其余规则包 |
+| `core/` | libGDX 客户端：地图、界面、战斗演出 |
+| `core/src/main/resources/` | 客户端资源，例如 `fonts/ui.ttf` |
+| `sim/src/main/resources/map/` | 全国地形与河流数据 |
+| `lwjgl3/` | Windows 桌面启动与 fat jar |
+| `tools/` | 地形烘焙脚本 |
+| `docs/` | 现行设计书 |
+| `docs/archive/` | 过往设计书 |
 
-说明：规则演算与 UI 分离；网页托管走 Next.js，桌面安装包用静态导出塞进 Electron。
-
-## Windows 安装包
-
-在线下载：打开已发布站点的「下载安装包」页（`/download.html`）。安装包以数据分片托管在 `/__cursor/assets/`，页面会自动拼接并校验后保存为 `Jianghan-Setup-x64.exe`。
-
-本地重新打包：
-
-```bash
-npm install
-./windows/build.sh ./public/__cursor/assets/Jianghan-Setup-x64.exe
-```
-
-安装包为当前用户目录安装（无需管理员），会创建开始菜单与桌面快捷方式，可卸载。玩家电脑不必预装 Node / Java。
+模块依赖只能自上而下：`lwjgl3` → `core` → `sim`。`sim` 内部由 `campaign` 装配 `world`，规则包读取对局状态，互不反向依赖画面。
