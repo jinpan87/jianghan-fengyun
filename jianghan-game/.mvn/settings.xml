@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  本项目专用的 Maven 设置，直接使用 Maven Central。
+  原因：本机全局设置把所有仓库镜像到公司内网 Nexus（192.168.2.129），在内网外无法连接。
+  通过 .mvn/maven.config 自动启用，不改动全局 settings.xml。
+  若想改用内网 Nexus，删除 .mvn/maven.config 即可。
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 http://maven.apache.org/xsd/settings-1.2.0.xsd">
+</settings>
