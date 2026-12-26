@@ -139,6 +139,8 @@ class JianghanScenarioTest {
         assertTrue(riverBalance(hexOf("chaisang")) > 0, "长江应在柴桑之北");
         assertTrue(riverBalance(hexOf("jianye")) > 0, "长江应在建业之北");
         assertTrue(riverBalance(hexOf("yongan")) < 0, "长江应在永安之南");
+        assertTrue(riverBalance(hexOf("lujiang")) < 0, "长江应在庐江之南");
+        assertTrue(riverBalance(hexOf("jiangling")) < 0, "长江应在江陵之南");
     }
 
     private static final java.util.Set<String> RIVERSIDE =

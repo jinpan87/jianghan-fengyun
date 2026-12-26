@@ -176,10 +176,14 @@ public final class CityModels implements AutoCloseable {
             }
             b.box(b.body, x, -hy, wallH, 0.09f, t, 0.075f, STONE);
             b.box(b.body, x, hy, wallH, 0.09f, t, 0.075f, STONE);
+            b.box(b.body, x, -hy, wallH + 0.075f, 0.05f, t * 0.7f, 0.035f, WALL_WHITE);
+            b.box(b.body, x, hy, wallH + 0.075f, 0.05f, t * 0.7f, 0.035f, WALL_WHITE);
         }
         for (float y = -hy + 0.17f; y <= hy - 0.12f; y += 0.17f) {
             b.box(b.body, -hx, y, wallH, t, 0.09f, 0.075f, STONE);
             b.box(b.body, hx, y, wallH, t, 0.09f, 0.075f, STONE);
+            b.box(b.body, -hx, y, wallH + 0.075f, t * 0.7f, 0.05f, 0.035f, WALL_WHITE);
+            b.box(b.body, hx, y, wallH + 0.075f, t * 0.7f, 0.05f, 0.035f, WALL_WHITE);
         }
 
         // 四角角楼
@@ -191,8 +195,9 @@ public final class CityModels implements AutoCloseable {
 
         // 南门：门墩 + 黑色门洞 + 城楼
         b.box(b.body, 0f, -hy, 0f, 0.50f, 0.26f, wallH + 0.07f, STONE);
-        b.box(b.body, 0f, -hy - 0.125f, 0f, 0.15f, 0.03f, 0.20f, DARK);
-        b.box(b.body, 0f, -hy - 0.125f, 0.20f, 0.19f, 0.03f, 0.03f, DARK);
+        b.box(b.body, 0f, -hy - 0.02f, 0f, 0.22f, 0.28f, 0.22f, DARK);
+        b.box(b.body, 0f, -hy - 0.145f, 0f, 0.16f, 0.04f, 0.21f, DARK);
+        b.box(b.body, 0f, -hy - 0.145f, 0.21f, 0.20f, 0.04f, 0.035f, WOOD);
         pavilion(b, 0f, -hy, wallH + 0.07f, 0.44f, province ? 2 : 1, 0.24f);
 
         // 旗杆与旗帜（城门旁，州城更高）
@@ -225,8 +230,10 @@ public final class CityModels implements AutoCloseable {
                 float d = 0.12f + 0.04f * FastNoise.hash(ix, iy, seed + 2);
                 float jx = (FastNoise.hash(ix, iy, seed + 3) - 0.5f) * 0.05f;
                 float jy = (FastNoise.hash(ix, iy, seed + 4) - 0.5f) * 0.05f;
-                b.box(b.body, x + jx, y + jy, 0f, w, d, 0.065f, WALL_WHITE);
-                b.hipRoof(b.body, x + jx, y + jy, 0.065f, w, d, 0.065f, 0.025f, 0.01f, TILE_GRAY);
+                float wall = 0.055f + 0.025f * FastNoise.hash(ix, iy, seed + 5);
+                float roof = 0.055f + 0.03f * FastNoise.hash(ix, iy, seed + 6);
+                b.box(b.body, x + jx, y + jy, 0f, w, d, wall, WALL_WHITE);
+                b.hipRoof(b.body, x + jx, y + jy, wall, w, d, roof, 0.025f, 0.01f, TILE_GRAY);
             }
         }
     }

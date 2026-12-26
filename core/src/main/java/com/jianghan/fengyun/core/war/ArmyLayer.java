@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Vector3;
 import com.jianghan.fengyun.core.map.HexLayout;
@@ -183,12 +184,34 @@ public final class ArmyLayer {
             dark.set(base).mul(0.55f, 0.55f, 0.55f, 1f);
             String text = campaign.bannerText(a);
             glyphs.setText(fonts.label(), text);
-            labels.add(new Object[] {tmp.x, tmp.y, s, v, text, glyphs.width, a});
-            drawBody(shapes, tmp.x, tmp.y, s, v, a, a.id().equals(selectedId), time, glyphs.width);
+            var troop = mainTroop(a);
+            labels.add(new Object[] {tmp.x, tmp.y, s, v, text, glyphs.width, a, troop});
+            drawBody(shapes, tmp.x, tmp.y, s, v, a, a.id().equals(selectedId), time, glyphs.width, troop,
+                TroopSprites.get(troop) == null);
         }
         shapes.end();
 
         batch.begin();
+        for (Object[] l : labels) {
+            TextureRegion sprite = TroopSprites.get((com.jianghan.fengyun.sim.army.TroopType) l[7]);
+            if (sprite == null) {
+                continue;
+            }
+            float sx = (Float) l[0];
+            float sy = (Float) l[1];
+            float s = (Float) l[2];
+            Visual v = (Visual) l[3];
+            int n = Math.max(2, Math.min(9, v.men / 1000 + 2));
+            batch.setColor(1f, 1f, 1f, v.alpha);
+            for (int i = 0; i < n; i++) {
+                int col = i % 3;
+                int row = i / 3;
+                float px = sx + (col - 1) * 9f * s + (row % 2) * 3f * s;
+                float py = sy + (row - 1) * 3.2f * s + 2f * s;
+                batch.draw(sprite, px - 8f * s, py, 16f * s, 16f * s);
+            }
+        }
+        batch.setColor(Color.WHITE);
         BitmapFont label = fonts.label();
         for (Object[] l : labels) {
             float sx = (Float) l[0];
@@ -324,8 +347,21 @@ public final class ArmyLayer {
         return null;
     }
 
+    private static com.jianghan.fengyun.sim.army.TroopType mainTroop(Army a) {
+        com.jianghan.fengyun.sim.army.TroopType best = com.jianghan.fengyun.sim.army.TroopType.INFANTRY;
+        int men = -1;
+        for (var slot : a.slots()) {
+            if (slot.men() > men) {
+                men = slot.men();
+                best = slot.troop();
+            }
+        }
+        return best;
+    }
+
     private void drawBody(
-        ShapeRenderer s, float sx, float sy, float k, Visual v, Army a, boolean selected, float time, float textW
+        ShapeRenderer s, float sx, float sy, float k, Visual v, Army a, boolean selected, float time, float textW,
+        com.jianghan.fengyun.sim.army.TroopType troop, boolean soldiers
     ) {
         float al = v.alpha;
         // 落地阴影与选中环
@@ -337,24 +373,16 @@ public final class ArmyLayer {
             s.setColor(paint.set(0.12f, 0.1f, 0.06f, al));
             s.ellipse(sx - 22.5f * k, sy - 7.2f * k, 45f * k, 14.4f * k, 24);
         }
-        // 小兵：每千人一队，最多九个
-        int n = Math.max(2, Math.min(9, v.men / 1000 + 2));
-        for (int i = 0; i < n; i++) {
-            int col = i % 3;
-            int row = i / 3;
-            float px = sx + (col - 1) * 9f * k + (row % 2) * 3f * k;
-            float py = sy + (row - 1) * 3.2f * k + 2f * k;
-            // 长枪
-            s.setColor(paint.set(0.22f, 0.2f, 0.18f, al));
-            s.rect(px + 2f * k, py, 0.9f * k, 11f * k);
-            s.setColor(paint.set(dark.r, dark.g, dark.b, al));
-            s.rect(px - 2.4f * k, py, 4.8f * k, 5.6f * k);
-            s.setColor(paint.set(base.r, base.g, base.b, al));
-            s.rect(px - 2.4f * k, py + 2.2f * k, 4.8f * k, 3.4f * k);
-            s.setColor(paint.set(SKIN.r, SKIN.g, SKIN.b, al));
-            s.circle(px, py + 7.4f * k, 2f * k, 8);
-            s.setColor(paint.set(0.18f, 0.18f, 0.2f, al));
-            s.arc(px, py + 7.8f * k, 2.2f * k, 0f, 180f, 6);
+        // 小兵：每千人一队，最多九个。有兵种贴图时改由 SpriteBatch 画。
+        if (soldiers) {
+            int n = Math.max(2, Math.min(9, v.men / 1000 + 2));
+            for (int i = 0; i < n; i++) {
+                int col = i % 3;
+                int row = i / 3;
+                float px = sx + (col - 1) * 9f * k + (row % 2) * 3f * k;
+                float py = sy + (row - 1) * 3.2f * k + 2f * k;
+                drawSoldier(s, px, py, k, al, troop);
+            }
         }
         // 旗杆与旗面
         float top = sy + 40f * k;
@@ -401,6 +429,46 @@ public final class ArmyLayer {
             s.setColor(paint.set(1f, 1f, 1f, Math.min(0.75f, v.flash) * al));
             s.ellipse(sx - 18f * k, sy - 4f * k, 36f * k, 22f * k, 16);
         }
+    }
+
+    private void drawSoldier(
+        ShapeRenderer s, float px, float py, float k, float al,
+        com.jianghan.fengyun.sim.army.TroopType troop
+    ) {
+        switch (troop) {
+            case CAVALRY -> {
+                s.setColor(paint.set(0.36f, 0.24f, 0.14f, al));
+                s.ellipse(px - 4.2f * k, py, 8.4f * k, 3.4f * k, 10);
+                s.rect(px + 2.6f * k, py + 2.2f * k, 2.4f * k, 3.2f * k);
+            }
+            case SIEGE -> {
+                s.setColor(paint.set(0.40f, 0.28f, 0.16f, al));
+                s.rect(px - 3.4f * k, py, 6.8f * k, 3.2f * k);
+                s.circle(px - 2.2f * k, py, 1.3f * k, 8);
+                s.circle(px + 2.2f * k, py, 1.3f * k, 8);
+            }
+            default -> {
+            }
+        }
+        s.setColor(paint.set(0.22f, 0.2f, 0.18f, al));
+        if (troop == com.jianghan.fengyun.sim.army.TroopType.SPEAR) {
+            s.rect(px + 2.2f * k, py, 0.8f * k, 13.5f * k);
+        } else if (troop == com.jianghan.fengyun.sim.army.TroopType.ARCHER) {
+            s.arc(px + 2.4f * k, py + 5.5f * k, 3.2f * k, 250f, 220f, 8);
+        } else if (troop != com.jianghan.fengyun.sim.army.TroopType.SIEGE) {
+            s.rect(px + 2f * k, py, 0.9f * k, 11f * k);
+        }
+        s.setColor(paint.set(dark.r, dark.g, dark.b, al));
+        s.rect(px - 2.4f * k, py + (troop == com.jianghan.fengyun.sim.army.TroopType.CAVALRY ? 2.4f * k : 0f),
+            4.8f * k, 5.6f * k);
+        s.setColor(paint.set(base.r, base.g, base.b, al));
+        s.rect(px - 2.4f * k, py + 2.2f * k + (troop == com.jianghan.fengyun.sim.army.TroopType.CAVALRY ? 2.4f * k : 0f),
+            4.8f * k, 3.4f * k);
+        s.setColor(paint.set(SKIN.r, SKIN.g, SKIN.b, al));
+        float head = troop == com.jianghan.fengyun.sim.army.TroopType.CAVALRY ? 9.6f : 7.4f;
+        s.circle(px, py + head * k, 2f * k, 8);
+        s.setColor(paint.set(0.18f, 0.18f, 0.2f, al));
+        s.arc(px, py + (head + 0.4f) * k, 2.2f * k, 0f, 180f, 6);
     }
 
     /** 屏幕点（UI 坐标，y 向上）下的军队，没有返回 null。优先最近（屏幕靠下）的。 */

@@ -29,9 +29,9 @@ class WarTest {
 
     @Test
     void lossFormulaFollowsDesignBook() {
-        assertEquals(120.0, Combat.rawLoss(1000, 100, 100, 1), 1e-9);
-        assertEquals(192.0, Combat.rawLoss(1000, 300, 100, 1), 1e-9, "攻防比最高按 1.6");
-        assertEquals(60.0, Combat.rawLoss(1000, 100, 100, 0.5), 1e-9);
+        assertEquals(60.0, Combat.rawLoss(1000, 100, 100, 1), 1e-9);
+        assertEquals(96.0, Combat.rawLoss(1000, 300, 100, 1), 1e-9, "攻防比最高按 1.6");
+        assertEquals(30.0, Combat.rawLoss(1000, 100, 100, 0.5), 1e-9);
         int[] loss = Combat.applyLosses(1000, 900);
         assertEquals(500, loss[0], "单次最多打掉阵位的 50%");
         assertEquals(200, loss[1], "其中 40% 转伤兵");
@@ -39,13 +39,13 @@ class WarTest {
 
     @Test
     void designBookHandCheckLosses() {
-        assertEquals(967, (int) Math.floor(Combat.rawLoss(8000, 133, 132, 1.0)));
-        assertEquals(595, (int) Math.floor(Combat.rawLoss(6000, 120, 145.2, 1.0)));
-        assertEquals(1209, (int) Math.floor(Combat.rawLoss(8000, 166.25, 132, 1.0)));
-        assertEquals(1330, (int) Math.floor(Combat.rawLoss(8000, 182.9, 132, 1.0)));
-        assertEquals(773, (int) Math.floor(Combat.rawLoss(8000, 133, 165, 1.0)));
-        assertEquals(580, (int) Math.floor(Combat.rawLoss(8000, 99.75, 165, 1.0)));
-        assertEquals(386, (int) Math.floor(Combat.rawLoss(8000, 133, 198, 0.60)));
+        assertEquals(483, (int) Math.floor(Combat.rawLoss(8000, 133, 132, 1.0)));
+        assertEquals(297, (int) Math.floor(Combat.rawLoss(6000, 120, 145.2, 1.0)));
+        assertEquals(604, (int) Math.floor(Combat.rawLoss(8000, 166.25, 132, 1.0)));
+        assertEquals(665, (int) Math.floor(Combat.rawLoss(8000, 182.9, 132, 1.0)));
+        assertEquals(386, (int) Math.floor(Combat.rawLoss(8000, 133, 165, 1.0)));
+        assertEquals(290, (int) Math.floor(Combat.rawLoss(8000, 99.75, 165, 1.0)));
+        assertEquals(193, (int) Math.floor(Combat.rawLoss(8000, 133, 198, 0.60)));
     }
 
     @Test
@@ -131,8 +131,8 @@ class WarTest {
             }
             for (Officer o : campaign.officers()) {
                 int places = (o.cityId() != null ? 1 : 0) + (o.armyId() != null ? 1 : 0)
-                    + (o.isCaptured() ? 1 : 0);
-                assertEquals(1, places, o.name() + " 必须恰好在城、军、俘虏之一");
+                    + (o.isCaptured() ? 1 : 0) + (o.executed() || o.wandering() ? 1 : 0);
+                assertEquals(1, places, o.name() + " 必须恰好在城、军、俘虏、出逃或已斩之一");
             }
             for (City c : campaign.cities()) {
                 assertTrue(c.pool().total() <= c.garrisonCap(), c.name() + " 兵位超限");

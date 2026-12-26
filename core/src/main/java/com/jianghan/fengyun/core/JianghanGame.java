@@ -20,11 +20,13 @@ import com.jianghan.fengyun.core.map.MapCamera;
 import com.jianghan.fengyun.core.map.Minimap;
 import com.jianghan.fengyun.core.map.terrain.TerrainRenderer;
 import com.jianghan.fengyun.core.map.terrain.TerrainWorld;
+import com.jianghan.fengyun.core.audio.BattleSfx;
 import com.jianghan.fengyun.core.audio.MusicDirector;
 import com.jianghan.fengyun.core.ui.ArmyPanel;
 import com.jianghan.fengyun.core.ui.Canvas;
 import com.jianghan.fengyun.core.ui.CityMenu;
 import com.jianghan.fengyun.core.ui.CityPanel;
+import com.jianghan.fengyun.core.ui.CaptiveDialog;
 import com.jianghan.fengyun.core.ui.CourtDialog;
 import com.jianghan.fengyun.core.ui.DiplomacyDialog;
 import com.jianghan.fengyun.core.ui.DomesticDialog;
@@ -40,6 +42,7 @@ import com.jianghan.fengyun.core.ui.SaveWindow;
 import com.jianghan.fengyun.core.ui.SettingsWindow;
 import com.jianghan.fengyun.core.ui.SortieDialog;
 import com.jianghan.fengyun.core.ui.TitleScreen;
+import com.jianghan.fengyun.core.ui.ReformDialog;
 import com.jianghan.fengyun.core.ui.SplitDialog;
 import com.jianghan.fengyun.core.ui.Toast;
 import com.jianghan.fengyun.core.ui.UiFonts;
@@ -54,11 +57,13 @@ import com.jianghan.fengyun.sim.army.FormationSlot;
 import com.jianghan.fengyun.sim.army.Mission;
 import com.jianghan.fengyun.sim.army.Marching;
 import com.jianghan.fengyun.sim.army.TroopType;
+import com.jianghan.fengyun.sim.battle.CaptiveDisposition;
 import com.jianghan.fengyun.sim.battle.WarRunner;
 import com.jianghan.fengyun.sim.city.City;
 import com.jianghan.fengyun.sim.city.CityAction;
 import com.jianghan.fengyun.sim.city.CityActions;
 import com.jianghan.fengyun.sim.officer.Officer;
+import com.jianghan.fengyun.sim.officer.OfficerRole;
 import com.jianghan.fengyun.sim.faction.Faction;
 import com.jianghan.fengyun.sim.campaign.Campaign;
 import com.jianghan.fengyun.sim.campaign.CampaignSave;
@@ -116,6 +121,7 @@ public final class JianghanGame extends ApplicationAdapter {
     private final SettingsWindow settingsWindow = new SettingsWindow();
     private final HelpWindow helpWindow = new HelpWindow();
     private final ConfirmWindow confirmWindow = new ConfirmWindow();
+    private final CaptiveDialog captiveDialog = new CaptiveDialog();
     private final TitleScreen titleScreen = new TitleScreen();
     private final SaveWindow saveWindow = new SaveWindow();
     private final SaveStore saveStore = new SaveStore();
@@ -228,6 +234,7 @@ public final class JianghanGame extends ApplicationAdapter {
     private final CityMenu cityMenu = new CityMenu();
     private final Toast toast = new Toast();
     private final MusicDirector music = new MusicDirector();
+    private BattleSfx battleSfx;
     private final GlyphLayout glyphsForTooltip = new GlyphLayout();
     private boolean panelVisible;
 
@@ -236,6 +243,7 @@ public final class JianghanGame extends ApplicationAdapter {
     private final CourtDialog courtDialog = new CourtDialog();
     private final DiplomacyDialog diplomacyDialog = new DiplomacyDialog();
     private final SplitDialog splitDialog = new SplitDialog();
+    private final ReformDialog reformDialog = new ReformDialog();
     private final PopupMenu<Runnable> armyMenu = new PopupMenu<>();
     private final PopupMenu<Mission> missionMenu = new PopupMenu<>();
     private final ArmyPanel armyPanel = new ArmyPanel();
@@ -333,6 +341,8 @@ public final class JianghanGame extends ApplicationAdapter {
                     : campaign.faction(winnerId).name() + "统一江汉，战局终结。";
             }
         });
+        battleSfx = new BattleSfx(music);
+        director.setSfx(battleSfx);
         sortieDialog.setOnConfirm(d -> {
             targeting = true;
             routeFor = null;
@@ -340,11 +350,16 @@ public final class JianghanGame extends ApplicationAdapter {
             toast.show("请在地图上点击出征目标（敌军、敌城、空地或己方城），随后选任务，右键 / Esc 取消", true);
         });
         courtDialog.setOnResult(text -> toast.show(text, !text.contains("失败") && !text.contains("不足") && !text.contains("不能")));
+        captiveDialog.bind(campaign, this::onCaptiveResult);
         diplomacyDialog.setOnResult(text -> toast.show(text, !text.contains("失败") && !text.contains("不足")));
         splitDialog.setOnSplit(van -> {
             armyLayer.syncAll(campaign, 0f);
             selectedArmyId = van.id();
             toast.show(campaign.officer(van.generalId()).name() + "率 " + van.men() + " 人分兵而出", true);
+        });
+        reformDialog.setOnReform(() -> {
+            armyLayer.syncAll(campaign, 0f);
+            toast.show("已布阵，耗金 " + Armies.REFORM_GOLD, true);
         });
         updateUiMatrix(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         applySettings(false);
@@ -353,6 +368,35 @@ public final class JianghanGame extends ApplicationAdapter {
         if (demoDir == null || saveDemo) {
             showTitle();
         }
+        if (Boolean.getBoolean("jianghan.demo.captive")) {
+            prepareCaptiveDemo();
+        }
+    }
+
+    private void prepareCaptiveDemo() {
+        City city = campaign.city("xiapi");
+        String old = city.factionId();
+        for (Officer o : campaign.officers()) {
+            if (city.id().equals(o.cityId())) {
+                o.capture(campaign.playerFactionId(), city.id());
+            }
+        }
+        city.setGovernorId(null);
+        city.setFactionId(campaign.playerFactionId());
+        campaign.officers().stream()
+            .filter(o -> "关羽".equals(o.name()))
+            .findFirst()
+            .orElseThrow()
+            .placeInCity(city.id(), OfficerRole.IDLE);
+        CaptiveDisposition.afterCapture(campaign, city, old, campaign.playerFactionId());
+        terrainRenderer.refreshOwnership();
+        toast.show(city.name() + "俘获武将，请处置", true);
+    }
+
+    private void onCaptiveResult(String text) {
+        terrainRenderer.refreshOwnership();
+        armyLayer.syncAll(campaign, 0f);
+        toast.show(text, !text.contains("失败"));
     }
 
     private void showTitle() {
@@ -399,6 +443,9 @@ public final class JianghanGame extends ApplicationAdapter {
         courtDialog.close();
         diplomacyDialog.close();
         splitDialog.close();
+        reformDialog.close();
+        captiveDialog.close();
+        captiveDialog.bind(campaign, this::onCaptiveResult);
         armyLayer.syncAll(campaign, 0f);
         mapCamera.showWholeMap();
     }
@@ -622,7 +669,8 @@ public final class JianghanGame extends ApplicationAdapter {
         Army a = selectedArmy();
         return a != null && isMine(a) && phase == Phase.PLANNING && a.status() != ArmyStatus.RETREATING
             && !targeting && !sortieDialog.isOpen() && !domesticDialog.isOpen()
-            && !courtDialog.isOpen() && !diplomacyDialog.isOpen() && !splitDialog.isOpen() ? a : null;
+            && !courtDialog.isOpen() && !diplomacyDialog.isOpen() && !splitDialog.isOpen()
+            && !reformDialog.isOpen() ? a : null;
     }
 
     private Army infoArmy() {
@@ -641,6 +689,9 @@ public final class JianghanGame extends ApplicationAdapter {
     }
 
     private ModalWindow topModal() {
+        if (captiveDialog.isOpen()) {
+            return captiveDialog;
+        }
         if (confirmWindow.isOpen()) {
             return confirmWindow;
         }
@@ -816,6 +867,10 @@ public final class JianghanGame extends ApplicationAdapter {
         boolean splitOk = can && Armies.officersOf(campaign, army).size() >= 2 && army.men() >= Armies.MIN_SPLIT * 2;
         items.add(PopupMenu.Item.of("分兵", splitOk ? "分出先头，另占相邻空格" : splitWhy, splitOk,
             () -> splitDialog.open(campaign, army)));
+        String reformWhy = can ? Armies.reformBlocker(campaign, army).orElse("重排阵型、阵位与带队，耗金 50") : why;
+        boolean reformOk = can && Armies.reformBlocker(campaign, army).isEmpty();
+        items.add(PopupMenu.Item.of("布阵", reformOk ? "重排阵型、阵位与带队，耗金 50" : reformWhy, reformOk,
+            () -> reformDialog.open(campaign, army)));
         List<Army> friends = adjacentFriends(army);
         String mergeWhy = !can ? why : friends.isEmpty() ? "没有同格或相邻的己方部队" : "把相邻友军并入本军";
         items.add(PopupMenu.Item.of("合兵", mergeWhy, can && !friends.isEmpty(), () -> chooseMerge(army, p)));
@@ -1132,7 +1187,8 @@ public final class JianghanGame extends ApplicationAdapter {
 
     private void endStrategy() {
         if (titleOpen || phase != Phase.PLANNING || sortieDialog.isOpen() || domesticDialog.isOpen()
-            || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen() || targeting) {
+            || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen()
+            || reformDialog.isOpen() || targeting) {
             return;
         }
         cityMenu.close();
@@ -1241,6 +1297,13 @@ public final class JianghanGame extends ApplicationAdapter {
                 captured = true;
                 return true;
             }
+            if (reformDialog.isOpen()) {
+                if (button == Input.Buttons.LEFT) {
+                    reformDialog.press(x, uy);
+                }
+                captured = true;
+                return true;
+            }
             if (sortieDialog.isOpen()) {
                 if (button == Input.Buttons.LEFT) {
                     sortieDialog.press(x, uy);
@@ -1317,6 +1380,8 @@ public final class JianghanGame extends ApplicationAdapter {
             boolean was = captured;
             captured = false;
             sortieDialog.release(x, uiY(y));
+            splitDialog.release(x, uiY(y));
+            reformDialog.release(x, uiY(y));
             domesticDialog.release(x, uiY(y));
             courtDialog.release(x, uiY(y));
             diplomacyDialog.release(x, uiY(y));
@@ -1335,6 +1400,8 @@ public final class JianghanGame extends ApplicationAdapter {
             }
             if (captured) {
                 sortieDialog.drag(x, uiY(y));
+                splitDialog.drag(x, uiY(y));
+                reformDialog.drag(x, uiY(y));
                 domesticDialog.drag(x, uiY(y));
                 courtDialog.drag(x, uiY(y));
                 diplomacyDialog.drag(x, uiY(y));
@@ -1360,6 +1427,9 @@ public final class JianghanGame extends ApplicationAdapter {
                 return true;
             }
             if (overview.scroll(amountY)) {
+                return true;
+            }
+            if (diplomacyDialog.scroll(amountY)) {
                 return true;
             }
             return overUi(x, y);
@@ -1388,6 +1458,8 @@ public final class JianghanGame extends ApplicationAdapter {
                         } else {
                             titleScreen.escape();
                         }
+                    } else if (captiveDialog.isOpen()) {
+                        captiveDialog.escape();
                     } else if (gameOverText != null) {
                         gameOverText = null;
                     } else if (confirmWindow.isOpen()) {
@@ -1412,6 +1484,8 @@ public final class JianghanGame extends ApplicationAdapter {
                         diplomacyDialog.escape();
                     } else if (splitDialog.isOpen()) {
                         splitDialog.escape();
+                    } else if (reformDialog.isOpen()) {
+                        reformDialog.escape();
                     } else if (sortieDialog.isOpen()) {
                         sortieDialog.close();
                     } else if (targeting) {
@@ -1436,7 +1510,8 @@ public final class JianghanGame extends ApplicationAdapter {
                         return true;
                     }
                     if (topModal() != null || domesticDialog.isOpen() || sortieDialog.isOpen()
-                        || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen()) {
+                        || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen()
+                        || reformDialog.isOpen()) {
                         return true;
                     }
                     if (phase == Phase.EXECUTING) {
@@ -1471,12 +1546,13 @@ public final class JianghanGame extends ApplicationAdapter {
     private boolean overUi(float x, float uiY) {
         return cityMenu.contains(x, uiY)
             || sortieDialog.isOpen() || domesticDialog.isOpen()
-            || courtDialog.isOpen() || diplomacyDialog.isOpen()
+            || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen() || reformDialog.isOpen()
             || missionMenu.contains(x, uiY) || armyMenu.contains(x, uiY) || systemMenu.contains(x, uiY)
             || chrome.isOver(x, uiY)
             || (infoArmy() != null && armyPanel.contains(x, uiY))
             || (panelVisible && selectedCity != null && cityPanel.contains(x, uiY))
-            || topModal() != null;
+            || topModal() != null
+            || captiveDialog.isOpen();
     }
 
     private void select(City city) {
@@ -1732,6 +1808,27 @@ public final class JianghanGame extends ApplicationAdapter {
             }
             case 62 -> {
                 if (demoT >= 1f) {
+                    float sw = Gdx.graphics.getWidth();
+                    float sh = Gdx.graphics.getHeight();
+                    float x0 = (sw - 780f) / 2f;
+                    float y0 = (sh - 560f) / 2f;
+                    float rowY = y0 + 560f - 78f - 24f - 2f * 30f + 15f;
+                    diplomacyDialog.press(x0 + 22f + 40f, rowY);
+                    pendingShot = "u06e_diplomacy_pick";
+                    demoStep = 621;
+                    demoT = 0;
+                }
+            }
+            case 621 -> {
+                if (demoT >= 1f) {
+                    diplomacyDialog.scroll(8f);
+                    pendingShot = "u06d_diplomacy_scroll";
+                    demoStep = 63;
+                    demoT = 0;
+                }
+            }
+            case 63 -> {
+                if (demoT >= 1f) {
                     diplomacyDialog.close();
                     City xy = campaign.city("xiapi");
                     openMissionMenu(new float[] {layout.centerX(xy.hex()), layout.centerY(xy.hex()),
@@ -1952,6 +2049,18 @@ public final class JianghanGame extends ApplicationAdapter {
                 if (demoT >= 1f) {
                     splitDialog.close();
                     Army field = campaign.armies().stream().filter(this::isMine).findFirst().orElse(null);
+                    if (field != null) {
+                        reformDialog.open(campaign, field);
+                    }
+                    pendingShot = "u16b_reform";
+                    demoStep = 321;
+                    demoT = 0;
+                }
+            }
+            case 321 -> {
+                if (demoT >= 1f) {
+                    reformDialog.close();
+                    Army field = campaign.armies().stream().filter(this::isMine).findFirst().orElse(null);
                     if (field != null && field.men() >= Armies.MIN_SPLIT * 2) {
                         String vanLead = firstVanGeneral(field);
                         int men = defaultSplitMen(field);
@@ -2023,8 +2132,8 @@ public final class JianghanGame extends ApplicationAdapter {
                 if (demoT >= 1f) {
                     closePanel();
                     var pass = map.landmarkNamed("虎牢关");
+                    mapCamera.setDistance(560f);
                     mapCamera.centerOn(layout.centerX(pass.hex()), layout.centerY(pass.hex()));
-                    mapCamera.setDistance(780f);
                     pendingShot = "u22_hulao";
                     demoStep = 73;
                     demoT = 0;
@@ -2132,6 +2241,23 @@ public final class JianghanGame extends ApplicationAdapter {
             return;
         }
         if (uiDemoTick()) {
+            return;
+        }
+        if (Boolean.getBoolean("jianghan.demo.captive")) {
+            if (pendingShot == null && demoStep == 0 && demoT >= 1.2f) {
+                pendingShot = "c01_captive";
+                demoStep = 1;
+            } else if (pendingShot == null && demoStep == 1 && demoT >= 2.0f) {
+                if (campaign.hasPlayerPendingCaptives()) {
+                    String officerId = campaign.pendingCaptives().get(0).officerId();
+                    onCaptiveResult(CaptiveDisposition.apply(campaign, officerId, CaptiveDisposition.Choice.HOLD));
+                    captiveDialog.showIfNeeded(campaign.hasPlayerPendingCaptives());
+                }
+                pendingShot = "c02_held";
+                demoStep = 2;
+            } else if (pendingShot == null && demoStep == 2 && demoT >= 3.2f) {
+                Gdx.app.exit();
+            }
             return;
         }
         switch (demoStep) {
@@ -2279,11 +2405,16 @@ public final class JianghanGame extends ApplicationAdapter {
             effects.update(delta);
         } else if (phase == Phase.EXECUTING) {
             director.update(delta);
-            if (!director.running() && phase == Phase.EXECUTING) {
+            if (!director.running() && phase == Phase.EXECUTING && !campaign.hasPlayerPendingCaptives()) {
                 phase = Phase.PLANNING;
             }
         } else {
             effects.update(delta);
+        }
+        if (!titleOpen) {
+            boolean captiveReady = campaign.hasPlayerPendingCaptives()
+                && (!director.running() || director.waitingForCaptives());
+            captiveDialog.showIfNeeded(captiveReady);
         }
         if (!titleOpen && !director.running()) {
             armyLayer.syncAll(campaign, delta);
@@ -2315,8 +2446,9 @@ public final class JianghanGame extends ApplicationAdapter {
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
 
         Hex shown = selectedCity != null ? selectedCity.hex() : selected;
-        boolean planningGrid = commandableArmy() != null || (plannedRoute != null && plannedRoute.size() > 1);
-        terrainRenderer.setShowGrid(settings.showGrid || planningGrid);
+        boolean planningGrid = phase == Phase.PLANNING
+            && (commandableArmy() != null || (plannedRoute != null && plannedRoute.size() > 1));
+        terrainRenderer.setShowGrid(phase != Phase.EXECUTING && (settings.showGrid || planningGrid));
         terrainRenderer.render(mapCamera.camera(), mapCamera.distance(), delta, centerOf(hovered), centerOf(shown));
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -2327,6 +2459,7 @@ public final class JianghanGame extends ApplicationAdapter {
             hexLabels.draw(batch, fonts.mark(), mapCamera, map);
         }
         roadLayer.draw(uiShapes, mapCamera.camera(), map, mapCamera.distance());
+        terrainRenderer.renderStructures(mapCamera.camera(), mapCamera.distance());
         cityMarkers.draw(uiShapes, batch, fonts.label(), mapCamera.camera(), mapCamera.distance(),
             campaign, selectedCity);
         landmarkMarkers.draw(uiShapes, batch, fonts.label(), mapCamera.camera(), mapCamera.distance(), campaign);
@@ -2365,7 +2498,7 @@ public final class JianghanGame extends ApplicationAdapter {
             drawTerrainInfo();
         }
         boolean modal = sortieDialog.isOpen() || domesticDialog.isOpen() || courtDialog.isOpen()
-            || diplomacyDialog.isOpen() || splitDialog.isOpen() || gameOverText != null
+            || diplomacyDialog.isOpen() || splitDialog.isOpen() || reformDialog.isOpen() || gameOverText != null
             || topModal() != null;
         chromeState.phaseText = phaseText();
         chromeState.executing = phase == Phase.EXECUTING;
@@ -2396,6 +2529,8 @@ public final class JianghanGame extends ApplicationAdapter {
         courtDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
         diplomacyDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
         splitDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
+        reformDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
+        captiveDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
         if (demoCard != null) {
             demoCard.draw(uiShapes, batch, fonts, campaign, campaign.officer(demoCardOfficer), w / 2f - 200f, h / 2f + 100f, w, h);
         }
@@ -2411,6 +2546,9 @@ public final class JianghanGame extends ApplicationAdapter {
         }
         toast.draw(uiShapes, batch, fonts, delta, w);
         drawGameOver(w, h, mx, h - my);
+        if (!titleOpen) {
+            captiveDialog.draw(uiShapes, batch, fonts, w, h, mx, h - my);
+        }
         if (pendingShot != null) {
             saveDemoShot();
         }
@@ -2442,6 +2580,9 @@ public final class JianghanGame extends ApplicationAdapter {
             toast.show("音乐音量 " + settings.musicVolume + "%", true);
         }
         music.setMood(phase == Phase.EXECUTING ? MusicDirector.Mood.BATTLE : MusicDirector.Mood.DOMESTIC);
+        if (battleSfx != null) {
+            battleSfx.setBed(phase == Phase.EXECUTING && settings.musicOn);
+        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.G)) {
             settings.showGrid = !settings.showGrid;
             applySettings(true);
@@ -2575,6 +2716,7 @@ public final class JianghanGame extends ApplicationAdapter {
     private void drawHoverTip(int mx, int my, float w, float h, boolean overPanel) {
         boolean blocked = overPanel || targeting || sortieDialog.isOpen() || domesticDialog.isOpen()
             || courtDialog.isOpen() || diplomacyDialog.isOpen() || splitDialog.isOpen()
+            || reformDialog.isOpen()
             || cityMenu.isOpen() || missionMenu.isOpen() || armyMenu.isOpen() || systemMenu.isOpen()
             || topModal() != null || selectedCity != null || infoArmyId != null || terrainInfo != null
             || ctrlHeld();
@@ -2715,7 +2857,11 @@ public final class JianghanGame extends ApplicationAdapter {
         terrainRenderer.close();
         cityMarkers.close();
         music.close();
+        if (battleSfx != null) {
+            battleSfx.close();
+        }
         Portraits.disposeAll();
+        com.jianghan.fengyun.core.war.TroopSprites.disposeAll();
         uiShapes.dispose();
         batch.dispose();
         fonts.close();

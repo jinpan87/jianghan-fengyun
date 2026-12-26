@@ -7,6 +7,7 @@ import com.jianghan.fengyun.sim.economy.CityTurnPreview;
 import com.jianghan.fengyun.sim.economy.Season;
 import com.jianghan.fengyun.sim.faction.Faction;
 import com.jianghan.fengyun.sim.officer.Job;
+import com.jianghan.fengyun.sim.officer.Loyalty;
 import com.jianghan.fengyun.sim.officer.Officer;
 import com.jianghan.fengyun.sim.officer.OfficerRole;
 import com.jianghan.fengyun.sim.officer.Person;
@@ -71,6 +72,13 @@ public final class Campaign {
     private boolean cityFellThisDecade;
     private String pendingSurrenderFrom;
     private String pendingSurrenderTo;
+    private final Map<String, String> rulers = new LinkedHashMap<>();
+    private final Map<String, String> heirs = new LinkedHashMap<>();
+    private final List<PendingCaptive> pendingCaptives = new ArrayList<>();
+
+    /** 攻城后等待玩家处置的俘虏。 */
+    public record PendingCaptive(String officerId, String cityId, String captorFactionId, String oldFactionId) {
+    }
 
     public Campaign(
         String name,
@@ -109,7 +117,57 @@ public final class Campaign {
         officers.forEach(o -> putUnique(this.officers, o.id(), o, "武将"));
         validate();
         initRelations();
+        initRulers();
+        initHeirs();
+        Loyalty.sync(this);
         refreshTaverns();
+    }
+
+    private void initRulers() {
+        rulers.clear();
+        for (Faction f : factions.values()) {
+            Officer named = officers.values().stream()
+                .filter(o -> f.id().equals(o.factionId()) && f.name().equals(o.name()))
+                .findFirst()
+                .orElse(null);
+            if (named != null) {
+                rulers.put(f.id(), named.id());
+            }
+        }
+    }
+
+    private void initHeirs() {
+        heirs.clear();
+        for (Map.Entry<String, String> e : rulers.entrySet()) {
+            Officer ruler = officers.get(e.getValue());
+            if (ruler == null) {
+                continue;
+            }
+            String heirPerson = designatedHeirPerson(ruler.person().id());
+            if (heirPerson == null) {
+                continue;
+            }
+            officers.values().stream()
+                .filter(o -> e.getKey().equals(o.factionId()) && heirPerson.equals(o.person().id()))
+                .findFirst()
+                .ifPresent(heir -> heirs.put(e.getKey(), heir.id()));
+        }
+    }
+
+    /** 剧本指定的继承人：有儿子用儿子，否则用最亲近的大将。 */
+    public static String designatedHeirPerson(String rulerPersonId) {
+        return switch (rulerPersonId) {
+            case "p_mateng" -> "p_machao";
+            case "p_liubei" -> "p_guanyu";
+            case "p_sunce" -> "p_zhouyu";
+            case "p_caocao" -> "p_xiahoudun";
+            case "p_yuanshao" -> "p_cao_6";
+            case "p_lvbu" -> "p_zhangliao";
+            case "p_gongsunzan" -> "p_zhaoyun";
+            case "p_liubiao" -> "p_liu_4";
+            case "p_liuyao" -> "p_taishici";
+            default -> null;
+        };
     }
 
     public long seed() {
@@ -294,7 +352,7 @@ public final class Campaign {
             if (!people.containsKey(o.person().id())) {
                 throw new IllegalStateException("武将引用了不存在的人物: " + o.person().id());
             }
-            if (!factions.containsKey(o.factionId())) {
+            if (!o.executed() && !factions.containsKey(o.factionId())) {
                 throw new IllegalStateException(o.name() + " 的势力不存在: " + o.factionId());
             }
             if (o.cityId() != null) {
@@ -417,7 +475,8 @@ public final class Campaign {
     /** 同上，并计入该势力已建成渡口带来的上下船。 */
     public List<Hex> findRoute(Hex from, Hex to, java.util.Collection<com.jianghan.fengyun.sim.army.TroopType> troops,
         boolean rain, String factionId) {
-        return findRoute(from, to, troops, rain, factionId, map.sailable(from));
+        return findRoute(from, to, troops, rain, factionId,
+            com.jianghan.fengyun.sim.army.Marching.openWater(map, from));
     }
 
     /** 带出发时乘船状态的行军路线。 */
@@ -703,6 +762,90 @@ public final class Campaign {
 
     public List<Faction> factions() {
         return Collections.unmodifiableList(new ArrayList<>(factions.values()));
+    }
+
+    public void addFaction(Faction faction) {
+        putUnique(factions, faction.id(), faction, "势力");
+        decadeStartMen.putIfAbsent(faction.id(), 0);
+        decadeLoss.putIfAbsent(faction.id(), 0);
+        totalLoss.putIfAbsent(faction.id(), 0);
+        for (Faction other : factions.values()) {
+            if (!other.id().equals(faction.id())) {
+                relations.putIfAbsent(pair(faction.id(), other.id()), 25);
+            }
+        }
+    }
+
+    public void replaceFaction(Faction faction) {
+        if (!factions.containsKey(faction.id())) {
+            throw new IllegalArgumentException("势力不存在: " + faction.id());
+        }
+        factions.put(faction.id(), faction);
+    }
+
+    public String rulerId(String factionId) {
+        return rulers.get(factionId);
+    }
+
+    public void setRuler(String factionId, String officerId) {
+        faction(factionId);
+        officer(officerId);
+        rulers.put(factionId, officerId);
+    }
+
+    public boolean isRuler(Officer officer) {
+        return officer != null && officer.id().equals(rulers.get(officer.factionId()));
+    }
+
+    public Map<String, String> rulers() {
+        return Collections.unmodifiableMap(rulers);
+    }
+
+    public void restoreRulers(Map<String, String> saved) {
+        rulers.clear();
+        rulers.putAll(saved);
+    }
+
+    public String heirId(String factionId) {
+        return heirs.get(factionId);
+    }
+
+    public void setHeir(String factionId, String officerId) {
+        if (officerId == null) {
+            heirs.remove(factionId);
+        } else {
+            heirs.put(factionId, officerId);
+        }
+    }
+
+    public Map<String, String> heirs() {
+        return Collections.unmodifiableMap(heirs);
+    }
+
+    public void restoreHeirs(Map<String, String> saved) {
+        heirs.clear();
+        heirs.putAll(saved);
+    }
+
+    public List<PendingCaptive> pendingCaptives() {
+        return Collections.unmodifiableList(pendingCaptives);
+    }
+
+    public void addPendingCaptive(PendingCaptive pending) {
+        pendingCaptives.add(pending);
+    }
+
+    public void removePendingCaptive(String officerId) {
+        pendingCaptives.removeIf(p -> p.officerId().equals(officerId));
+    }
+
+    public void restorePendingCaptives(List<PendingCaptive> saved) {
+        pendingCaptives.clear();
+        pendingCaptives.addAll(saved);
+    }
+
+    public boolean hasPlayerPendingCaptives() {
+        return pendingCaptives.stream().anyMatch(p -> playerOwns(p.captorFactionId()));
     }
 
     public List<City> cities() {

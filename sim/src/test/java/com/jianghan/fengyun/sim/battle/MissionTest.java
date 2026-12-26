@@ -101,7 +101,8 @@ class MissionTest {
         // 渡口让出岸入河更省
         Hex river = null;
         for (Hex n : HexMath.neighbors(bank)) {
-            if (campaign.map().terrainAt(n) == com.jianghan.fengyun.sim.world.Terrain.RIVER) {
+            if (campaign.map().terrainAt(n) == com.jianghan.fengyun.sim.world.Terrain.RIVER
+                && campaign.map().roadAt(n) == com.jianghan.fengyun.sim.world.RoadGrade.NONE) {
                 river = n;
             }
         }

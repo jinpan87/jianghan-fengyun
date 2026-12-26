@@ -56,13 +56,18 @@ public final class Effects {
 
     /** 向上飘起并淡出的文字。lift 为起点离地的像素数。 */
     public void floatText(float x, float y, float lift, String text, Color color, float delay) {
+        floatText(x, y, lift, text, color, delay, 1.25f);
+    }
+
+    /** 同上，可指定停留秒数，给单挑字幕用。 */
+    public void floatText(float x, float y, float lift, String text, Color color, float delay, float life) {
         Text t = new Text();
         t.x = x;
         t.y = y;
         t.lift = lift;
         t.text = text;
         t.color = new Color(color);
-        t.life = 1.25f;
+        t.life = life;
         t.delay = delay;
         list.add(t);
     }

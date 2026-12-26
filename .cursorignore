@@ -1,0 +1,7 @@
+﻿# 构建产物和烘焙缓存不参与 Cursor 索引，减少检索和文件监视开销。
+**/target/**
+**/tools/cache/**
+**/.git/cursor/**
+**/*.class
+**/*.jar
+**/*.log

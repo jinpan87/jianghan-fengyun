@@ -4,15 +4,17 @@ import com.jianghan.fengyun.sim.city.City;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
  * 在城池和地标落位之后铺路。
- * 都市之间按邻近城连大路，参照《三国志10》的邻接，再保证全国互通。
- * 都市通往据点、关隘、港口走小路。铺路绕开中间城池。
+ * 都市、据点与关隘按《三国志10》的街道相连，原作港口再接到所属地点。
+ * 每条路单独走，中途不擦过别的城池据点，也不和已经铺好的路贴在一起。
  */
 final class RoadNetwork {
 
@@ -20,125 +22,82 @@ final class RoadNetwork {
     }
 
     static void build(WorldMap map, List<City> cities) {
-        List<Hex> hubs = new ArrayList<>();
+        Map<String, Hex> nodes = new HashMap<>();
         for (City city : cities) {
-            hubs.add(city.hex());
-        }
-        Set<Long> linked = new HashSet<>();
-        for (int i = 0; i < hubs.size(); i++) {
-            List<int[]> near = new ArrayList<>();
-            for (int j = 0; j < hubs.size(); j++) {
-                if (i == j) {
-                    continue;
-                }
-                near.add(new int[] {HexMath.distance(hubs.get(i), hubs.get(j)), j});
-            }
-            near.sort((a, b) -> Integer.compare(a[0], b[0]));
-            int added = 0;
-            for (int[] item : near) {
-                if (item[0] > 34 && added >= 2) {
-                    break;
-                }
-                if (added >= 3) {
-                    break;
-                }
-                int j = item[1];
-                long key = pair(i, j);
-                if (linked.add(key)) {
-                    paint(map, path(map, hubs.get(i), hubs.get(j), hubs), RoadGrade.HIGHWAY);
-                }
-                added++;
-            }
-        }
-        for (int[] edge : spanning(hubs)) {
-            paint(map, path(map, hubs.get(edge[0]), hubs.get(edge[1]), hubs), RoadGrade.HIGHWAY);
+            nodes.put(city.name(), city.hex());
         }
         for (Landmark landmark : map.landmarks()) {
-            Hex city = nearestHub(hubs, landmark.hex());
-            paint(map, path(map, city, landmark.hex(), hubs), RoadGrade.TRAIL);
+            nodes.put(landmark.name(), landmark.hex());
         }
-    }
-
-    private static long pair(int a, int b) {
-        int lo = Math.min(a, b);
-        int hi = Math.max(a, b);
-        return (((long) lo) << 32) | (hi & 0xffffffffL);
-    }
-
-    private static int[][] spanning(List<Hex> hubs) {
-        int n = hubs.size();
-        boolean[] used = new boolean[n];
-        int[] parent = new int[n];
-        int[] best = new int[n];
-        Arrays.fill(best, Integer.MAX_VALUE);
-        used[0] = true;
-        for (int i = 1; i < n; i++) {
-            best[i] = HexMath.distance(hubs.get(0), hubs.get(i));
-            parent[i] = 0;
-        }
-        int[][] edges = new int[n - 1][2];
-        for (int e = 0; e < n - 1; e++) {
-            int pick = -1;
-            for (int i = 0; i < n; i++) {
-                if (!used[i] && (pick < 0 || best[i] < best[pick])) {
-                    pick = i;
-                }
-            }
-            used[pick] = true;
-            edges[e][0] = parent[pick];
-            edges[e][1] = pick;
-            for (int i = 0; i < n; i++) {
-                int d = HexMath.distance(hubs.get(pick), hubs.get(i));
-                if (!used[i] && d < best[i]) {
-                    best[i] = d;
-                    parent[i] = pick;
-                }
+        Set<Hex> blocked = new HashSet<>(nodes.values());
+        Set<Hex> gates = new HashSet<>();
+        for (Landmark landmark : map.landmarks()) {
+            if (landmark.kind() == Landmark.Kind.PASS) {
+                gates.add(landmark.hex());
             }
         }
-        return edges;
-    }
-
-    private static Hex nearestHub(List<Hex> hubs, Hex from) {
-        Hex best = hubs.get(0);
-        int dist = Integer.MAX_VALUE;
-        for (Hex hub : hubs) {
-            int d = HexMath.distance(hub, from);
-            if (d < dist) {
-                dist = d;
-                best = hub;
-            }
+        for (String[] chain : San10Roads.HIGHWAYS) {
+            paintChain(map, nodes, blocked, gates, chain, RoadGrade.HIGHWAY);
         }
-        return best;
+        for (String[] chain : San10Roads.TRAILS) {
+            paintChain(map, nodes, blocked, gates, chain, RoadGrade.TRAIL);
+        }
+        for (String[] chain : San10Roads.SPURS) {
+            paintChain(map, nodes, blocked, gates, chain, RoadGrade.TRAIL);
+        }
     }
 
-    private static void paint(WorldMap map, List<Hex> path, RoadGrade grade) {
+    private static void paintChain(WorldMap map, Map<String, Hex> nodes, Set<Hex> blocked, Set<Hex> gates,
+            String[] chain, RoadGrade grade) {
+        for (int i = 1; i < chain.length; i++) {
+            Hex from = require(nodes, chain[i - 1]);
+            Hex to = require(nodes, chain[i]);
+            paint(map, pavePath(map, from, to, blocked, gates), grade);
+        }
+    }
+
+    /**
+     * 先找一条不贴旧路、不擦过其他据点的路。
+     * 隔开失败时才放宽贴靠，但仍不穿过中间的城池据点，也不踩上旧路。
+     */
+    private static List<Hex> pavePath(WorldMap map, Hex start, Hex goal, Set<Hex> nodes, Set<Hex> gates) {
+        List<Hex> path = reasonable(search(map, start, goal, nodes, gates, true, 2, 0), start, goal);
+        if (path != null) {
+            return path;
+        }
+        path = reasonable(search(map, start, goal, nodes, gates, true, 1, 0), start, goal);
+        if (path != null) {
+            return path;
+        }
+        path = reasonable(search(map, start, goal, nodes, gates, false, 2, 0), start, goal);
+        if (path != null) {
+            return path;
+        }
+        path = reasonable(search(map, start, goal, nodes, gates, false, 1, 0), start, goal);
+        if (path != null) {
+            return path;
+        }
+        path = reasonable(search(map, start, goal, nodes, gates, false, 1, 999), start, goal);
+        if (path != null) {
+            return path;
+        }
+        return path(map, start, goal, nodes);
+    }
+
+    /** 绕开旧路失败时，丢掉明显绕远的路，免得一条短路顺着旧路网走到别处。 */
+    private static List<Hex> reasonable(List<Hex> path, Hex start, Hex goal) {
         if (path == null) {
-            return;
+            return null;
         }
-        for (Hex h : path) {
-            Terrain t = map.terrainAt(h);
-            if (t == Terrain.WATER || t == Terrain.PEAK) {
-                continue;
-            }
-            RoadGrade g = mountain(t) ? RoadGrade.MOUNTAIN : grade;
-            map.upgradeRoad(h, g);
-        }
+        int limit = Math.max(18, HexMath.distance(start, goal) * 4 + 10);
+        return path.size() <= limit ? path : null;
     }
 
-    private static boolean mountain(Terrain t) {
-        return t == Terrain.HILL || t == Terrain.PASS || t == Terrain.GATE;
-    }
-
-    /** 铺路用的寻路：山峰和海不能走，河道可以涉过。中间城池绕开。已有道路更便宜。 */
-    static List<Hex> path(WorldMap map, Hex start, Hex goal) {
-        return path(map, start, goal, List.of());
-    }
-
-    static List<Hex> path(WorldMap map, Hex start, Hex goal, List<Hex> hubs) {
-        if (start.equals(goal)) {
-            return List.of(start);
-        }
-        Set<Hex> cities = new HashSet<>(hubs);
+    /**
+     * separate 不许贴旧路，clear 不许擦过其他据点，share 才允许中途踩上旧路。
+     */
+    private static List<Hex> search(WorldMap map, Hex start, Hex goal, Set<Hex> nodes, Set<Hex> gates,
+            boolean separate, int clear, int shareRange) {
         int cols = map.width();
         int total = cols * map.height();
         int[] g = new int[total];
@@ -175,7 +134,179 @@ final class RoadNetwork {
                 if (closed[ni]) {
                     continue;
                 }
-                if (cities.contains(nb) && !nb.equals(start) && !nb.equals(goal)) {
+                if (nodes.contains(nb) && !nb.equals(start) && !nb.equals(goal)) {
+                    continue;
+                }
+                if (gateWater(map, nb, gates) && !nb.equals(start) && !nb.equals(goal)) {
+                    continue;
+                }
+                if (clear > 0 && brushesOther(nb, start, goal, nodes, clear)) {
+                    continue;
+                }
+                if (sharesOtherRoad(map, nb, start, goal)
+                    && HexMath.distance(nb, start) > 1
+                    && HexMath.distance(nb, goal) > 1
+                    && HexMath.distance(nb, start) > shareRange
+                    && HexMath.distance(nb, goal) > shareRange) {
+                    continue;
+                }
+                if (separate && touchesOtherRoad(map, nb, start, goal)) {
+                    continue;
+                }
+                int step = paveCost(map, nb);
+                if (step >= 1000) {
+                    continue;
+                }
+                if (!separate && touchesOtherRoad(map, nb, start, goal)) {
+                    step += 60;
+                }
+                int tentative = g[cur] + step;
+                if (tentative < g[ni]) {
+                    g[ni] = tentative;
+                    came[ni] = cur;
+                    open.add(new long[] {tentative + HexMath.distance(nb, goal), ni});
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean gateWater(WorldMap map, Hex h, Set<Hex> gates) {
+        if (!map.sailable(h)) {
+            return false;
+        }
+        for (Hex gate : gates) {
+            if (HexMath.distance(h, gate) == 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 中途格子离其他城池据点至少空两格，免得隔一格擦过去就算连上。 */
+    private static boolean brushesOther(Hex h, Hex start, Hex goal, Set<Hex> nodes, int clear) {
+        if (h.equals(start) || h.equals(goal)) {
+            return false;
+        }
+        for (Hex node : nodes) {
+            if (!node.equals(start) && !node.equals(goal) && HexMath.distance(h, node) <= clear) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 中途不能踩上旧路。起点和终点是交会处，可以接着已有道路。 */
+    private static boolean sharesOtherRoad(WorldMap map, Hex h, Hex start, Hex goal) {
+        return !h.equals(start) && !h.equals(goal) && map.roadAt(h) != RoadGrade.NONE;
+    }
+
+    /**
+     * 路中间不能和旧路相邻。只有起点或终点门口的格子，可以和同一处散开的路相贴。
+     */
+    private static boolean touchesOtherRoad(WorldMap map, Hex h, Hex start, Hex goal) {
+        if (h.equals(start) || h.equals(goal)) {
+            return false;
+        }
+        if (sharesOtherRoad(map, h, start, goal)) {
+            return true;
+        }
+        boolean nearStart = HexMath.distance(h, start) == 1;
+        boolean nearGoal = HexMath.distance(h, goal) == 1;
+        for (Hex n : HexMath.neighbors(h)) {
+            if (!map.contains(n) || n.equals(start) || n.equals(goal)) {
+                continue;
+            }
+            if (map.roadAt(n) == RoadGrade.NONE) {
+                continue;
+            }
+            if (nearStart && HexMath.distance(n, start) == 1) {
+                continue;
+            }
+            if (nearGoal && HexMath.distance(n, goal) == 1) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static Hex require(Map<String, Hex> nodes, String name) {
+        Hex hex = nodes.get(name);
+        if (hex == null) {
+            throw new IllegalStateException("道路节点不存在: " + name);
+        }
+        return hex;
+    }
+
+    private static void paint(WorldMap map, List<Hex> path, RoadGrade grade) {
+        if (path == null) {
+            return;
+        }
+        for (Hex h : path) {
+            Terrain t = map.terrainAt(h);
+            if (t == Terrain.PEAK || map.seaAt(h)) {
+                continue;
+            }
+            RoadGrade g = mountain(t) ? RoadGrade.MOUNTAIN : grade;
+            map.upgradeRoad(h, g);
+        }
+    }
+
+    private static boolean mountain(Terrain t) {
+        return t == Terrain.HILL || t == Terrain.PASS || t == Terrain.GATE;
+    }
+
+    /** 铺路用的寻路：山峰和海不能走，河道可以涉过。中间城池绕开。已有道路更便宜。 */
+    static List<Hex> path(WorldMap map, Hex start, Hex goal) {
+        return path(map, start, goal, List.of());
+    }
+
+    static List<Hex> path(WorldMap map, Hex start, Hex goal, List<Hex> hubs) {
+        return path(map, start, goal, new HashSet<>(hubs));
+    }
+
+    static List<Hex> path(WorldMap map, Hex start, Hex goal, Set<Hex> blocked) {
+        if (start.equals(goal)) {
+            return List.of(start);
+        }
+        int cols = map.width();
+        int total = cols * map.height();
+        int[] g = new int[total];
+        int[] came = new int[total];
+        Arrays.fill(g, Integer.MAX_VALUE);
+        Arrays.fill(came, -1);
+        int s = map.indexOf(start);
+        int e = map.indexOf(goal);
+        g[s] = 0;
+        PriorityQueue<long[]> open = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
+        open.add(new long[] {HexMath.distance(start, goal), s});
+        boolean[] closed = new boolean[total];
+        while (!open.isEmpty()) {
+            long[] top = open.poll();
+            int cur = (int) top[1];
+            if (closed[cur]) {
+                continue;
+            }
+            closed[cur] = true;
+            if (cur == e) {
+                List<Hex> path = new ArrayList<>();
+                for (int i = cur; i != -1; i = came[i]) {
+                    path.add(WorldMap.hexAt(i % cols, i / cols));
+                }
+                Collections.reverse(path);
+                return path;
+            }
+            Hex ch = WorldMap.hexAt(cur % cols, cur / cols);
+            for (Hex nb : HexMath.neighbors(ch)) {
+                if (!map.contains(nb)) {
+                    continue;
+                }
+                int ni = map.indexOf(nb);
+                if (closed[ni]) {
+                    continue;
+                }
+                if (blocked.contains(nb) && !nb.equals(start) && !nb.equals(goal)) {
                     continue;
                 }
                 int step = paveCost(map, nb);
@@ -196,7 +327,7 @@ final class RoadNetwork {
         return pathAllowWaterFallback(map, start, goal);
     }
 
-    /** 绕城失败时退回允许穿城的旧寻路，保证道路仍能铺上。 */
+    /** 绕开中间节点失败时退回旧寻路，保证道路仍能铺上。 */
     private static List<Hex> pathAllowWaterFallback(WorldMap map, Hex start, Hex goal) {
         int cols = map.width();
         int total = cols * map.height();

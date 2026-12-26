@@ -32,7 +32,8 @@ class FerrySailPassTest {
                 }
                 for (Hex n : HexMath.neighbors(h)) {
                     if (map.contains(n) && !map.sailable(n) && map.terrainAt(n) != Terrain.PEAK
-                        && map.terrainAt(n) != Terrain.CITY && map.terrainAt(n) != Terrain.WATER) {
+                        && map.terrainAt(n) != Terrain.CITY && map.terrainAt(n) != Terrain.WATER
+                        && map.roadAt(h) == RoadGrade.NONE) {
                         river = h;
                         bank = n;
                         break outer;
@@ -55,6 +56,21 @@ class FerrySailPassTest {
         List<Hex> path = campaign.findRoute(bank, river, List.of(TroopType.INFANTRY), false, JianghanScenario.LIUBIAO);
         assertNotNull(path);
         assertEquals(river, path.get(path.size() - 1));
+    }
+
+    @Test
+    void roadsBridgeRiversForNearbyCities() {
+        Campaign liu = JianghanScenario.create(JianghanScenario.LIU);
+        List<Hex> puyang = liu.findRoute(liu.city("xiaopei").hex(), liu.city("puyang").hex(),
+            List.of(TroopType.INFANTRY), false, JianghanScenario.LIU);
+        assertNotNull(puyang);
+        assertTrue(puyang.size() < 80, "小沛到濮阳应走过河桥，实际 " + puyang.size());
+        Campaign biao = JianghanScenario.create(JianghanScenario.LIUBIAO);
+        Landmark fan = biao.map().landmarkNamed("樊城");
+        List<Hex> hold = biao.findRoute(biao.city("xiangyang").hex(), fan.hex(),
+            List.of(TroopType.INFANTRY), false, JianghanScenario.LIUBIAO);
+        assertNotNull(hold);
+        assertTrue(hold.size() < 12, "襄阳到樊城应走过河桥，实际 " + hold.size());
     }
 
     @Test
@@ -109,7 +125,8 @@ class FerrySailPassTest {
         Landmark hulao = map.landmarkNamed("虎牢关");
         List<Hex> sides = new java.util.ArrayList<>();
         for (Hex n : HexMath.neighbors(hulao.hex())) {
-            if (map.contains(n) && map.terrainAt(n) != Terrain.PEAK && map.terrainAt(n) != Terrain.WATER) {
+            if (map.contains(n) && map.terrainAt(n) != Terrain.PEAK && map.terrainAt(n) != Terrain.WATER
+                && !map.sailable(n)) {
                 sides.add(n);
             }
         }

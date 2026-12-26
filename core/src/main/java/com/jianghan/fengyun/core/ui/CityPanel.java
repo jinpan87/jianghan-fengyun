@@ -45,7 +45,6 @@ public final class CityPanel {
 
     private final GlyphLayout glyphs = new GlyphLayout();
     private final Color factionColor = new Color();
-    private final Portraits portraits = new Portraits();
     private final OfficerCard officerCard = new OfficerCard();
     private Officer hoverOfficer;
 
@@ -258,16 +257,27 @@ public final class CityPanel {
         text(body, mine ? "左键城池：设施监管 / 出征" : "左键选中己方部队后可进攻此城", x, boxY + PAD - 2f + LINE * 0.5f, DIM, batch);
         batch.end();
 
-        // 头像
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        // 头像：有 portraits/{id}.png 用贴图，否则回退程序半身像
         int rgb = campaign.factionColor(city.factionId());
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] portraits =
+            new com.badlogic.gdx.graphics.g2d.TextureRegion[officers.size()];
+        for (int i = 0; i < officers.size(); i++) {
+            portraits[i] = Portraits.cached(shapes, officers.get(i).person(), rgb);
+        }
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
         for (int i = 0; i < officers.size(); i++) {
             float[] f = faces.get(i);
             shapes.setColor(EDGE);
             shapes.rect(f[0] - 1.5f, f[1] - 1.5f, FACE + 3f, FACE + 3f);
-            portraits.draw(shapes, officers.get(i).person(), rgb, f[0], f[1], FACE);
         }
         shapes.end();
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        for (int i = 0; i < officers.size(); i++) {
+            float[] f = faces.get(i);
+            batch.draw(portraits[i], f[0], f[1], FACE, FACE);
+        }
+        batch.end();
         if (hoverOfficer != null) {
             officerCard.draw(shapes, batch, fonts, campaign, hoverOfficer, mouseX, mouseY,
                 Gdx.graphics.getWidth(), Gdx.graphics.getHeight());

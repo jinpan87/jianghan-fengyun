@@ -103,10 +103,16 @@ public final class CourtDialog {
     }
 
     private void drawReward(UiFonts fonts, BitmapFont body, float y) {
-        canvas.text(body, "花费 50 金，忠诚 +8，上限 100。同一武将每旬一次。", x0 + 22f, y, Canvas.DIM);
+        canvas.text(body, "花费 100 金，忠诚按本城最高魅力上升。君主与义兄弟不必褒奖。", x0 + 22f, y, Canvas.DIM);
         y -= 28f;
         List<Officer> list = campaign.officersIn(city.id()).stream()
-            .filter(o -> !o.isCaptured() && o.factionId().equals(city.factionId())).toList();
+            .filter(o -> !o.isCaptured() && o.factionId().equals(city.factionId()))
+            .filter(o -> !com.jianghan.fengyun.sim.officer.Loyalty.skipReward(campaign, o))
+            .toList();
+        if (list.isEmpty()) {
+            canvas.text(body, "本城没有需要褒奖的武将。", x0 + 22f, y, Canvas.DIM);
+            return;
+        }
         for (Officer o : list) {
             Optional<String> why = Court.rewardBlocker(campaign, city, o.id());
             canvas.text(body, o.name() + "  忠诚 " + o.loyalty() + "  技能 " + o.person().skill().label(),

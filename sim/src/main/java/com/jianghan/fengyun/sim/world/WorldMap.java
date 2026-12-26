@@ -146,6 +146,14 @@ public final class WorldMap {
         }
     }
 
+    /** 直接改道路等级，封关时用来拆掉关旁河面上的桥。 */
+    public void setRoad(Hex h, RoadGrade grade) {
+        if (!contains(h) || grade == null) {
+            return;
+        }
+        roads[indexOf(h)] = (byte) grade.ordinal();
+    }
+
     public int roadCount() {
         int n = 0;
         for (byte b : roads) {

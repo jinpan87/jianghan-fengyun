@@ -17,9 +17,10 @@ import java.util.Objects;
 public final class Army {
 
     private final String id;
-    private final String factionId;
+    private String factionId;
     private final String payCityId;
     private Hex hex;
+    private Hex marchedFrom;
     private Formation formation;
     private final List<FormationSlot> slots = new ArrayList<>();
     private String generalId;
@@ -60,6 +61,10 @@ public final class Army {
         return factionId;
     }
 
+    public void setFactionId(String factionId) {
+        this.factionId = Objects.requireNonNull(factionId, "factionId");
+    }
+
     /** 出征的出发城，也是粮饷与撤退的归属城。 */
     public String payCityId() {
         return payCityId;
@@ -71,6 +76,19 @@ public final class Army {
 
     public void setHex(Hex hex) {
         this.hex = Objects.requireNonNull(hex, "hex");
+    }
+
+    /** 当日最后一步的出发格；未移动则为 null。 */
+    public Hex marchedFrom() {
+        return marchedFrom;
+    }
+
+    public void noteMarch(Hex from) {
+        this.marchedFrom = from;
+    }
+
+    public void clearMarch() {
+        this.marchedFrom = null;
     }
 
     public Formation formation() {

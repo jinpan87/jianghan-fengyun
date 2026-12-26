@@ -73,7 +73,7 @@ public final class CityMenu {
         if (campaign.playerOwns(target.factionId())) {
             addGroup(campaign, target, CityAction.Category.DOMESTIC);
             entries.add(new Entry("设施监管与常设征兵", target.recruiting() ? "征兵开" : "", null, true, false, Kind.FACILITY));
-            entries.add(new Entry("褒奖武将", "50金", null, true, false, Kind.REWARD));
+            entries.add(new Entry("褒奖武将", "100金", null, true, false, Kind.REWARD));
             String tavern = campaign.tavernVisitor(target.id()).map(p -> p.name()).orElse("无人");
             entries.add(new Entry("酒馆招揽", tavern, null, true, false, Kind.TAVERN));
             long captives = campaign.officers().stream()

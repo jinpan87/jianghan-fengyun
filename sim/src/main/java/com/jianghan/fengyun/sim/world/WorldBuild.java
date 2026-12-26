@@ -20,5 +20,7 @@ public final class WorldBuild {
         LandmarkPlacer.place(map);
         PassWorks.seal(map);
         RoadNetwork.build(map, cities);
+        PassWorks.keepGatesUnbridged(map);
+        PassWorks.relinkGates(map);
     }
 }

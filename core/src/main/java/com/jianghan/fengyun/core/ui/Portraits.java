@@ -1,6 +1,7 @@
 package com.jianghan.fengyun.core.ui;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
@@ -9,7 +10,9 @@ import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.math.Matrix4;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.jianghan.fengyun.sim.officer.Person;
 import com.jianghan.fengyun.sim.officer.Stats5;
@@ -57,13 +60,20 @@ public final class Portraits {
     private static final int CACHE_SIZE = 192;
     private static final Map<String, FrameBuffer> CACHE = new HashMap<>();
     private static final Map<String, TextureRegion> REGIONS = new HashMap<>();
+    private static final Map<String, Texture> FILES = new HashMap<>();
+    private static final Set<String> FILE_MISS = new HashSet<>();
     private static Portraits painter;
 
     /**
-     * 取得某武将在某势力色下的头像纹理；第一次用到时现场画进 FrameBuffer，之后直接取。
-     * 调用时 shapes 必须不在 begin 状态；画完会恢复 shapes 的投影矩阵、混合方式与视口。
+     * 取得某武将在某势力色下的头像纹理。有 {@code portraits/{人物id}.png} 时用贴图；
+     * 没有文件时现场画进 FrameBuffer。调用时 shapes 必须不在 begin 状态；
+     * 画完会恢复 shapes 的投影矩阵、混合方式与视口。
      */
     public static TextureRegion cached(ShapeRenderer shapes, Person person, int factionRgb) {
+        TextureRegion file = fileRegion(person.id());
+        if (file != null) {
+            return file;
+        }
         String key = person.id() + "|" + factionRgb;
         TextureRegion region = REGIONS.get(key);
         if (region != null) {
@@ -97,12 +107,38 @@ public final class Portraits {
         return region;
     }
 
+    private static TextureRegion fileRegion(String id) {
+        Texture tex = FILES.get(id);
+        if (tex != null) {
+            return REGIONS.get("file|" + id);
+        }
+        if (FILE_MISS.contains(id) || Gdx.files == null) {
+            return null;
+        }
+        FileHandle fh = Gdx.files.internal("portraits/" + id + ".png");
+        if (!fh.exists()) {
+            FILE_MISS.add(id);
+            return null;
+        }
+        tex = new Texture(fh);
+        tex.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        TextureRegion region = new TextureRegion(tex);
+        FILES.put(id, tex);
+        REGIONS.put("file|" + id, region);
+        return region;
+    }
+
     /** 释放所有缓存的头像纹理。 */
     public static void disposeAll() {
         for (FrameBuffer fb : CACHE.values()) {
             fb.dispose();
         }
+        for (Texture tex : FILES.values()) {
+            tex.dispose();
+        }
         CACHE.clear();
+        FILES.clear();
+        FILE_MISS.clear();
         REGIONS.clear();
     }
 

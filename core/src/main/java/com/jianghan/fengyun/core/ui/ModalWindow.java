@@ -41,6 +41,11 @@ public abstract class ModalWindow {
         close();
     }
 
+    /** 是否显示关闭按钮。俘获处置必须选完才能离开。 */
+    protected boolean closable() {
+        return true;
+    }
+
     public boolean press(float x, float y) {
         return open && canvas.press(x, y);
     }
@@ -76,7 +81,9 @@ public abstract class ModalWindow {
         canvas.panel(x0, y0, w, h);
         float top = y0 + h;
         canvas.text(fonts.title(), title(), x0 + 22f, top - 22f, Canvas.ACCENT);
-        canvas.button(fonts, "关闭", x0 + w - 100f, top - 14f - 30f, 80f, 30f, true, this::escape);
+        if (closable()) {
+            canvas.button(fonts, "关闭", x0 + w - 100f, top - 14f - 30f, 80f, 30f, true, this::escape);
+        }
         canvas.rect(x0 + 16f, top - 56f, w - 32f, 1.5f, Canvas.EDGE);
         content(fonts, x0 + 22f, top - 70f, w - 44f);
         canvas.flush(shapes, batch);

@@ -212,11 +212,7 @@ public final class Surrender {
     static void occupyCity(Campaign campaign, Army army, City city, int halfJoin) {
         String old = city.factionId();
         String winner = army.factionId();
-        for (Officer o : campaign.officers()) {
-            if (city.id().equals(o.cityId())) {
-                o.capture(winner, city.id());
-            }
-        }
+        CaptiveDisposition.captureCityOfficers(campaign, city, winner);
         city.setGovernorId(null);
         int join = Math.min(halfJoin, Math.max(0, CombatStats.leadCap(campaign.officer(army.generalId()).stats().lead()) - army.men()));
         int taken = 0;
@@ -239,6 +235,7 @@ public final class Surrender {
         campaign.capturedThisDecade().add(city.id());
         army.setHex(city.hex());
         com.jianghan.fengyun.sim.army.Armies.enterCity(campaign, army, city);
+        CaptiveDisposition.afterCapture(campaign, city, old, winner);
     }
 
     private static FormationSlot firstSlot(Army army, TroopType t) {

@@ -1,6 +1,7 @@
 package com.jianghan.fengyun.core.war;
 
 import com.badlogic.gdx.graphics.Color;
+import com.jianghan.fengyun.core.audio.BattleSfx;
 import com.jianghan.fengyun.core.map.MapCamera;
 import com.jianghan.fengyun.sim.battle.Strike;
 import com.jianghan.fengyun.sim.battle.WarEvent;
@@ -79,11 +80,13 @@ public final class WarDirector {
     private final Effects effects;
     private final MapCamera camera;
     private final Listener listener;
+    private BattleSfx sfx;
 
     private WarRunner runner;
     private Anim current;
     private boolean skipping;
     private boolean paused;
+    private boolean holdForCaptives;
     private boolean follow = true;
     private float speed = 1f;
     private int day;
@@ -98,6 +101,10 @@ public final class WarDirector {
         this.listener = listener;
     }
 
+    public void setSfx(BattleSfx sfx) {
+        this.sfx = sfx;
+    }
+
     /** 读档或开新局后换上新的世界。 */
     public void bind(Campaign campaign) {
         this.campaign = campaign;
@@ -105,6 +112,7 @@ public final class WarDirector {
         current = null;
         skipping = false;
         paused = false;
+        holdForCaptives = false;
         day = 0;
         siege = null;
     }
@@ -114,6 +122,7 @@ public final class WarDirector {
         current = null;
         skipping = false;
         paused = false;
+        holdForCaptives = false;
         day = 0;
         siege = null;
     }
@@ -158,11 +167,21 @@ public final class WarDirector {
         return siege;
     }
 
+    /** 攻陷演出结束后，若还有待处置俘虏则先停住。 */
+    public boolean waitingForCaptives() {
+        return holdForCaptives && campaign.hasPlayerPendingCaptives();
+    }
+
     /** 跳过本旬剩余的演出，直接落到旬末。 */
     public void skip() {
         if (runner != null) {
+            com.jianghan.fengyun.sim.battle.CaptiveDisposition.holdAll(campaign);
+            holdForCaptives = false;
             skipping = true;
             paused = false;
+            if (sfx != null) {
+                sfx.hush();
+            }
         }
     }
 
@@ -178,12 +197,18 @@ public final class WarDirector {
         if (runner == null || (paused && !skipping)) {
             return;
         }
+        if (holdForCaptives && campaign.hasPlayerPendingCaptives()) {
+            return;
+        }
+        holdForCaptives = false;
         if (skipping) {
             while (runner != null) {
                 if (current != null) {
                     current.finish();
                     current = null;
                 }
+                com.jianghan.fengyun.sim.battle.CaptiveDisposition.holdAll(campaign);
+                holdForCaptives = false;
                 if (!runner.hasNext()) {
                     stop();
                     return;
@@ -246,6 +271,9 @@ public final class WarDirector {
         if (e instanceof WarEvent.Move m) {
             return move(m);
         }
+        if (e instanceof WarEvent.Duel d) {
+            return duel(d);
+        }
         if (e instanceof WarEvent.Clash c) {
             return clash(c);
         }
@@ -264,6 +292,9 @@ public final class WarDirector {
                 effects.ring(v.x, v.y, 18f, RED, 0.9f, 60f);
                 effects.floatText(v.x, v.y, 52f, "全军覆没", RED, 0f);
             }
+            if (!skipping && sfx != null) {
+                sfx.rout();
+            }
             return fadeOut(w.armyId(), 0.8f, null, null);
         }
         if (e instanceof WarEvent.Rout r) {
@@ -271,6 +302,9 @@ public final class WarDirector {
             if (v != null) {
                 effects.ring(v.x, v.y, 18f, RED, 0.9f, 60f);
                 effects.floatText(v.x, v.y, 52f, "全军溃散", RED, 0f);
+            }
+            if (!skipping && sfx != null) {
+                sfx.rout();
             }
             return fadeOut(r.armyId(), 0.8f, null, null);
         }
@@ -350,6 +384,57 @@ public final class WarDirector {
         };
     }
 
+    private Anim duel(WarEvent.Duel d) {
+        ArmyLayer.Visual a = layer.visual(d.armyA());
+        ArmyLayer.Visual b = layer.visual(d.armyB());
+        float ax = a != null ? a.x : 0f;
+        float ay = a != null ? a.y : 0f;
+        float bx = b != null ? b.x : ax;
+        float by = b != null ? b.y : ay;
+        if (skipping) {
+            return new Timed(0.01f) {
+                @Override
+                void step(float t, float p) {
+                }
+            };
+        }
+        return new Timed(2.4f) {
+            private int stage;
+
+            @Override
+            void step(float t, float p) {
+                if (stage < 1 && t >= 0f) {
+                    stage = 1;
+                    if (sfx != null) {
+                        sfx.shout();
+                    }
+                    effects.floatText(ax, ay, 70f, d.tauntA(), GOLD, 0f, 1.1f);
+                }
+                if (stage < 2 && t >= 0.8f) {
+                    stage = 2;
+                    if (sfx != null) {
+                        sfx.clash();
+                    }
+                    effects.floatText(bx, by, 70f, d.tauntB(), AMBER, 0f, 1.1f);
+                }
+                if (stage < 3 && t >= 1.6f) {
+                    stage = 3;
+                    listener.note(d.text(), true);
+                    effects.floatText((ax + bx) / 2f, (ay + by) / 2f, 86f, d.text(), GOLD, 0f, 1.2f);
+                    if (a != null) {
+                        a.flash = 0.6f;
+                    }
+                    if (b != null) {
+                        b.flash = 0.6f;
+                    }
+                }
+                if (a != null || b != null) {
+                    follow((ax + bx) / 2f, (ay + by) / 2f);
+                }
+            }
+        };
+    }
+
     private Anim clash(WarEvent.Clash c) {
         ArmyLayer.Visual a = layer.visual(c.attackerId());
         ArmyLayer.Visual b = layer.visual(c.defenderId());
@@ -385,6 +470,9 @@ public final class WarDirector {
                 b.offY = -dy * lunge;
                 if (!hit && t >= 0.3f) {
                     hit = true;
+                    if (!skipping && sfx != null) {
+                        sfx.clash();
+                    }
                     effects.burst(mx, my, 22f, SPARK, 0f);
                     if (ab.applied() > 0) {
                         effects.floatText(b.x, b.y, 56f, "-" + ab.applied(), RED, 0.05f);
@@ -453,6 +541,9 @@ public final class WarDirector {
                 a.offY = dy * lunge;
                 if (!hit && t >= 0.35f) {
                     hit = true;
+                    if (!skipping && sfx != null) {
+                        sfx.siege();
+                    }
                     effects.burst(cx, cy, 24f, SPARK, 0f);
                     effects.ring(cx, cy, 14f, AMBER, 0.7f, 44f);
                     if (s.hit().wallDamage() > 0) {
@@ -500,7 +591,25 @@ public final class WarDirector {
         effects.ring(cx, cy, 14f, col, 1.2f, 120f);
         effects.ring(cx, cy, 14f, GOLD, 0.8f, 70f);
         effects.floatText(cx, cy, 70f, "攻陷！", GOLD, 0f);
-        return fadeOut(c.armyId(), 1.2f, cx, cy);
+        Anim fade = fadeOut(c.armyId(), 1.2f, cx, cy);
+        return new Anim() {
+            @Override
+            public boolean update(float dt) {
+                boolean done = fade.update(dt);
+                if (done && campaign.hasPlayerPendingCaptives()) {
+                    holdForCaptives = true;
+                }
+                return done;
+            }
+
+            @Override
+            public void finish() {
+                fade.finish();
+                if (campaign.hasPlayerPendingCaptives()) {
+                    holdForCaptives = true;
+                }
+            }
+        };
     }
 
     private Anim fadeOut(String armyId, float dur, Float followX, Float followY) {

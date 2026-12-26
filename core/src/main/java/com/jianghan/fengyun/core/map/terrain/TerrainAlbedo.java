@@ -94,10 +94,11 @@ final class TerrainAlbedo {
                 float depth = Math.max(0f, -e);
                 sea(tmp, depth, grain);
                 float land01 = smoothstep(0.38f, 0.62f, landness);
-                float foam = smoothstep(0.30f, 0.48f, landness) * (1f - smoothstep(0.48f, 0.60f, landness));
+                float foam = smoothstep(0.28f, 0.46f, landness) * (1f - smoothstep(0.46f, 0.62f, landness));
+                float ripple = 0.55f + 0.45f * FastNoise.hash(i, j, 11);
                 for (int k = 0; k < 3; k++) {
                     c[k] = tmp[k] + (c[k] - tmp[k]) * land01;
-                    c[k] += (FOAM[k] - c[k]) * foam * 0.5f;
+                    c[k] += (FOAM[k] - c[k]) * foam * 0.72f * ripple;
                 }
                 float lake01 = smoothstep(0.4f, 0.6f, lakeness) * land01;
                 if (lake01 > 0f) {
@@ -137,7 +138,8 @@ final class TerrainAlbedo {
 
         mix(out, FARM_DRY, FARM_WET, wet);
         float field = 0.90f + 0.20f * n1;
-        scale(out, field);
+        float ridge = 0.92f + 0.10f * (float) Math.sin((lon * 38f + lat * 11f) + n2 * 4f);
+        scale(out, field * ridge);
         mix(tmp, out, DESERT, dry * 0.85f * (1f - smoothstep(1800f, 3000f, elev)));
         copy(out, tmp);
 
@@ -150,6 +152,10 @@ final class TerrainAlbedo {
         mix(tmp, FOREST_DRY, FOREST_WET, wet);
         scale(tmp, 0.9f + 0.2f * n2);
         mix(out, out, tmp, forest);
+        float edge = forest * (1f - forest) * 2.4f;
+        if (edge > 0.02f) {
+            scale(out, 1f - 0.10f * Math.min(1f, edge));
+        }
 
         mix(tmp, out, GRASS, cov[HexCover.GRASS] * 0.9f);
         copy(out, tmp);

@@ -10,7 +10,7 @@ import java.util.Optional;
 /** 内政中的褒奖、酒馆招揽与招降俘虏（设计书 16.1、16.5）。 */
 public final class Court {
 
-    public static final int REWARD_GOLD = 50;
+    public static final int REWARD_GOLD = 100;
     public static final int TAVERN_GOLD = 100;
     public static final int RECRUIT_GOLD = 80;
 
@@ -25,6 +25,12 @@ public final class Court {
         if (o.isCaptured()) {
             return Optional.of("俘虏不能褒奖");
         }
+        if (Loyalty.skipReward(campaign, o)) {
+            return Optional.of(campaign.isRuler(o) ? "君主不必褒奖" : "义兄弟不必褒奖");
+        }
+        if (o.loyalty() >= 100) {
+            return Optional.of("忠诚已满");
+        }
         if (o.rewardedDecade() == campaign.decade()) {
             return Optional.of("本旬已经褒奖过");
         }
@@ -34,6 +40,12 @@ public final class Court {
         return Optional.empty();
     }
 
+    public static int rewardGain(Campaign campaign, City city) {
+        Officer exec = bestCharisma(campaign, city);
+        int cha = exec == null ? 40 : exec.stats().cha();
+        return Math.max(1, cha / 10);
+    }
+
     public static String reward(Campaign campaign, City city, String officerId) {
         String err = rewardBlocker(campaign, city, officerId).orElse(null);
         if (err != null) {
@@ -41,7 +53,7 @@ public final class Court {
         }
         Officer o = campaign.officer(officerId);
         city.setGold(city.gold() - REWARD_GOLD);
-        o.setLoyalty(o.loyalty() + 8);
+        Loyalty.set(campaign, o, o.loyalty() + rewardGain(campaign, city));
         o.setRewardedDecade(campaign.decade());
         String text = city.name() + "褒奖" + o.name() + "，忠诚升至 " + o.loyalty() + "。";
         campaign.log(text);
@@ -130,13 +142,13 @@ public final class Court {
         boolean ok = Dice.roll(campaign, "recruit|" + captive.id()) < rate;
         if (ok) {
             captive.setFactionId(city.factionId());
-            captive.setLoyalty(60);
+            Loyalty.set(campaign, captive, 60);
             captive.placeInCity(city.id(), OfficerRole.IDLE);
             String text = city.name() + "招降" + captive.name() + "成功。";
             campaign.log(text);
             return text;
         }
-        captive.setLoyalty(captive.loyalty() - 5);
+        Loyalty.set(campaign, captive, captive.loyalty() - 5);
         String text = city.name() + "招降" + captive.name() + "失败。";
         campaign.log(text);
         return text;

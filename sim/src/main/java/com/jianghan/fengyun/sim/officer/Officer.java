@@ -19,6 +19,8 @@ public final class Officer {
     private String prisonCityId;
     private int rewardedDecade = -1;
     private int recruitedDecade = -1;
+    private boolean executed;
+    private boolean wandering;
 
     public Officer(String id, Person person, String factionId, String cityId, OfficerRole role) {
         this.id = Objects.requireNonNull(id, "id");
@@ -68,6 +70,15 @@ public final class Officer {
 
     public boolean isCaptured() {
         return capturedBy != null;
+    }
+
+    public boolean executed() {
+        return executed;
+    }
+
+    /** 离开战场：不在城、不在军、也不是俘虏。 */
+    public boolean wandering() {
+        return wandering;
     }
 
     public int loyalty() {
@@ -122,6 +133,7 @@ public final class Officer {
         this.role = newRole;
         this.capturedBy = null;
         this.prisonCityId = null;
+        this.wandering = false;
     }
 
     /** 编入军队；岗位必须是军中岗位。 */
@@ -135,6 +147,7 @@ public final class Officer {
         this.role = newRole;
         this.capturedBy = null;
         this.prisonCityId = null;
+        this.wandering = false;
     }
 
     /** 被俘：失去活动岗位。 */
@@ -149,6 +162,28 @@ public final class Officer {
         this.armyId = null;
         this.role = OfficerRole.IDLE;
         this.prisonCityId = prisonCityId;
+        this.wandering = false;
+    }
+
+    /** 释放后无处可去，离开战场。 */
+    public void wander() {
+        this.cityId = null;
+        this.armyId = null;
+        this.role = OfficerRole.IDLE;
+        this.capturedBy = null;
+        this.prisonCityId = null;
+        this.wandering = true;
+    }
+
+    /** 斩杀：退出本局。 */
+    public void execute() {
+        this.executed = true;
+        this.cityId = null;
+        this.armyId = null;
+        this.role = OfficerRole.IDLE;
+        this.capturedBy = null;
+        this.prisonCityId = null;
+        this.wandering = false;
     }
 
     /** 读档时恢复岗位、忠诚与俘虏状态。 */
@@ -164,6 +199,24 @@ public final class Officer {
         int rewardedDecade,
         int recruitedDecade
     ) {
+        restoreState(factionId, cityId, armyId, role, capturedBy, prisonCityId, loyalty, injured,
+            rewardedDecade, recruitedDecade, false, false);
+    }
+
+    public void restoreState(
+        String factionId,
+        String cityId,
+        String armyId,
+        OfficerRole role,
+        String capturedBy,
+        String prisonCityId,
+        int loyalty,
+        boolean injured,
+        int rewardedDecade,
+        int recruitedDecade,
+        boolean executed,
+        boolean wandering
+    ) {
         this.factionId = Objects.requireNonNull(factionId, "factionId");
         this.cityId = cityId;
         this.armyId = armyId;
@@ -174,5 +227,7 @@ public final class Officer {
         this.injured = injured;
         this.rewardedDecade = rewardedDecade;
         this.recruitedDecade = recruitedDecade;
+        this.executed = executed;
+        this.wandering = wandering;
     }
 }

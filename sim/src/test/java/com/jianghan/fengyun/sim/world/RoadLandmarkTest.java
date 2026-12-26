@@ -20,6 +20,7 @@ import com.jianghan.fengyun.sim.campaign.Campaign;
 import com.jianghan.fengyun.sim.campaign.JianghanScenario;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class RoadLandmarkTest {
@@ -71,6 +72,135 @@ class RoadLandmarkTest {
         }
         assertTrue(map.roadCount() > 200);
         assertTrue(roadBetween(campaign.city("xuchang").hex(), campaign.city("luoyang").hex()));
+    }
+
+    @Test
+    void roadsFollowSan10Links() {
+        Map<String, List<String>> expected = San10Roads.links();
+        for (Map.Entry<String, List<String>> entry : expected.entrySet()) {
+            assertEquals(entry.getValue(), roadLinks(entry.getKey()), entry.getKey());
+        }
+        assertEquals(List.of("乐浪", "安平", "白狼山"), roadLinks("襄平"));
+        assertEquals(List.of("函谷关", "嵩山", "河内", "虎牢关"), roadLinks("洛阳"));
+        assertTrue(roadLinks("柴桑").containsAll(List.of("九江", "鄱阳", "寻阳")));
+        assertTrue(roadLinks("西城").contains("安阳"));
+        assertTrue(roadLinks("赤壁").containsAll(List.of("乌林", "陆口")));
+        assertTrue(roadLinks("襄阳").contains("汉津"));
+        assertTrue(roadLinks("建业").containsAll(List.of("乌江", "阜陵")));
+        assertFalse(roadLinks("邺").contains("安阳"));
+        assertFalse(roadLinks("南皮").contains("安平"));
+        assertFalse(roadLinks("合肥").contains("九江"));
+        assertEquals(List.of("彭城", "谯"), roadLinks("小沛"));
+        assertEquals(List.of("下邳", "小沛"), roadLinks("彭城"));
+        assertTrue(roadLinks("虎牢关").contains("洛阳"));
+        assertTrue(roadLinks("虎牢关").contains("官渡"));
+        assertFalse(roadLinks("小沛").contains("白马"));
+        assertFalse(roadLinks("下邳").contains("江夏"));
+        assertFalse(roadLinks("上党").contains("洛阳"));
+        Landmark xunyang = campaign.map().landmarkNamed("寻阳");
+        Landmark changban = campaign.map().landmarkNamed("长坂");
+        Hex chaisang = campaign.city("chaisang").hex();
+        assertTrue(WorldMap.colOf(xunyang.hex()) > WorldMap.colOf(chaisang), "寻阳在柴桑以东");
+        assertTrue(HexMath.distance(changban.hex(), campaign.city("xiangyang").hex())
+            < HexMath.distance(campaign.city("xiangyang").hex(), campaign.city("jiangling").hex()));
+        assertTrue(HexMath.distance(changban.hex(), campaign.city("jiangling").hex())
+            < HexMath.distance(campaign.city("xiangyang").hex(), campaign.city("jiangling").hex()));
+        assertFalse(northOfRiver(campaign.city("lujiang").hex()), "庐江应在长江北岸");
+        assertTrue(campaign.city("lujiang").hex().r() > campaign.city("hefei").hex().r(), "庐江在合肥以南");
+        assertFalse(northOfRiver(campaign.city("jiangxia").hex()), "江夏应在长江北岸");
+        Landmark anyang = campaign.map().landmarkNamed("安阳");
+        Landmark hanjin = campaign.map().landmarkNamed("汉津");
+        Landmark jiujiang = campaign.map().landmarkNamed("九江");
+        Landmark anping = campaign.map().landmarkNamed("安平");
+        assertTrue(HexMath.distance(anyang.hex(), campaign.map().landmarkNamed("西城").hex())
+            < HexMath.distance(anyang.hex(), campaign.city("ye").hex()), "安阳在汉中与西城之间");
+        assertTrue(HexMath.distance(hanjin.hex(), campaign.city("xiangyang").hex())
+            < HexMath.distance(hanjin.hex(), campaign.city("jiangxia").hex()), "汉津靠近襄阳");
+        assertTrue(HexMath.distance(jiujiang.hex(), chaisang)
+            < HexMath.distance(jiujiang.hex(), campaign.city("hefei").hex()), "九江靠近柴桑");
+        assertTrue(HexMath.distance(anping.hex(), campaign.city("xiangping").hex())
+            < HexMath.distance(anping.hex(), campaign.city("nanpi").hex()), "安平靠近襄平");
+    }
+
+    private List<String> roadLinks(String name) {
+        WorldMap map = campaign.map();
+        Map<Hex, String> names = new java.util.HashMap<>();
+        java.util.Set<Hex> nodes = new java.util.HashSet<>();
+        for (City city : campaign.cities()) {
+            names.put(city.hex(), city.name());
+            nodes.add(city.hex());
+        }
+        for (Landmark landmark : map.landmarks()) {
+            names.put(landmark.hex(), landmark.name());
+            nodes.add(landmark.hex());
+        }
+        Hex start = names.entrySet().stream().filter(e -> e.getValue().equals(name)).map(Map.Entry::getKey)
+            .findFirst().orElseThrow();
+        java.util.Set<Hex> seen = new java.util.HashSet<>();
+        java.util.ArrayDeque<Hex> queue = new java.util.ArrayDeque<>();
+        queue.add(start);
+        seen.add(start);
+        List<String> links = new java.util.ArrayList<>();
+        while (!queue.isEmpty()) {
+            Hex cur = queue.removeFirst();
+            for (Hex n : HexMath.neighbors(cur)) {
+                if (!map.contains(n) || seen.contains(n) || map.roadAt(n) == RoadGrade.NONE) {
+                    continue;
+                }
+                seen.add(n);
+                if (nodes.contains(n) && !n.equals(start)) {
+                    links.add(names.get(n));
+                    continue;
+                }
+                boolean arrived = false;
+                boolean skirted = false;
+                for (Hex node : nodes) {
+                    if (node.equals(start)) {
+                        continue;
+                    }
+                    int gap = HexMath.distance(n, node);
+                    if (gap == 1) {
+                        links.add(names.get(node));
+                        arrived = true;
+                    } else if (gap == 2 && HexMath.distance(start, node) > 3) {
+                        skirted = true;
+                    }
+                }
+                if (!arrived && skirted) {
+                    for (Hex node : nodes) {
+                        if (!node.equals(start) && HexMath.distance(n, node) == 2
+                            && HexMath.distance(start, node) > 3) {
+                            links.add(names.get(node));
+                        }
+                    }
+                    arrived = true;
+                }
+                if (!arrived) {
+                    queue.add(n);
+                }
+            }
+        }
+        return links.stream().distinct().sorted().toList();
+    }
+
+    private boolean northOfRiver(Hex city) {
+        int north = 0;
+        int south = 0;
+        WorldMap map = campaign.map();
+        for (int dq = -6; dq <= 6; dq++) {
+            for (int dr = -6; dr <= 6; dr++) {
+                Hex h = new Hex(city.q() + dq, city.r() + dr);
+                if (!map.contains(h) || HexMath.distance(city, h) > 6 || map.terrainAt(h) != Terrain.RIVER) {
+                    continue;
+                }
+                if (h.r() < city.r()) {
+                    north++;
+                } else if (h.r() > city.r()) {
+                    south++;
+                }
+            }
+        }
+        return north > south;
     }
 
     @Test

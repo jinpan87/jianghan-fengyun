@@ -4,6 +4,7 @@ import com.jianghan.fengyun.sim.army.Army;
 import com.jianghan.fengyun.sim.army.CombatStats;
 import com.jianghan.fengyun.sim.city.City;
 import com.jianghan.fengyun.sim.officer.Court;
+import com.jianghan.fengyun.sim.officer.Loyalty;
 import com.jianghan.fengyun.sim.officer.Officer;
 import com.jianghan.fengyun.sim.campaign.Campaign;
 import com.jianghan.fengyun.sim.campaign.Dice;
@@ -149,7 +150,7 @@ public final class Diplomacy {
             campaign.log(text);
             return text;
         }
-        victim.setLoyalty(victim.loyalty() - 15);
+        Loyalty.set(campaign, victim, victim.loyalty() - 15);
         String text = exec.name() + "离间" + target.name() + "，" + victim.name() + "忠诚降至 " + victim.loyalty() + "。";
         campaign.log(text);
         return text;

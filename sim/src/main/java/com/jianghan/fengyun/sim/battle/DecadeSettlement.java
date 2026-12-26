@@ -11,6 +11,8 @@ import com.jianghan.fengyun.sim.economy.FacilityWork;
 import com.jianghan.fengyun.sim.economy.Recruiting;
 import com.jianghan.fengyun.sim.economy.Supervision;
 import com.jianghan.fengyun.sim.campaign.Campaign;
+import com.jianghan.fengyun.sim.economy.Season;
+import com.jianghan.fengyun.sim.officer.Loyalty;
 import com.jianghan.fengyun.sim.world.HexMath;
 
 /**
@@ -92,8 +94,12 @@ public final class DecadeSettlement {
             }
         }
         campaign.capturedThisDecade().clear();
+        Season before = campaign.season();
         campaign.advanceDecade();
         campaign.beginDecade();
+        if (campaign.season() != before) {
+            Loyalty.seasonTurn(campaign);
+        }
         String weather = campaign.raining() ? "雨" : "晴";
         String extra = (monthEnd ? "，月末税金与军饷已结" : "")
             + (quarterEnd ? "，季末产粮与口粮已结" : "")

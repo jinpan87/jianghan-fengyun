@@ -24,14 +24,19 @@ class CourtTest {
     @Test
     void rewardRaisesLoyaltyAndCostsGold() {
         City city = campaign.city("xiaopei");
+        Officer ruler = campaign.officer(campaign.rulerId(JianghanScenario.LIU));
+        Officer sworn = campaign.officers().stream().filter(o -> "关羽".equals(o.name())).findFirst().orElseThrow();
+        assertTrue(Court.rewardBlocker(campaign, city, ruler.id()).isPresent(), "君主不必褒奖");
+        assertTrue(Court.rewardBlocker(campaign, city, sworn.id()).isPresent(), "义兄弟不必褒奖");
         Officer o = campaign.officersIn(city.id()).stream()
-            .filter(x -> !x.id().equals(city.governorId())).findFirst().orElseThrow();
+            .filter(x -> Court.rewardBlocker(campaign, city, x.id()).isEmpty()).findFirst().orElseThrow();
         int gold = city.gold();
         int loyalty = o.loyalty();
         assertEquals(80, loyalty);
+        int gain = Court.rewardGain(campaign, city);
         Court.reward(campaign, city, o.id());
-        assertEquals(gold - 50, city.gold());
-        assertEquals(Math.min(100, loyalty + 8), o.loyalty());
+        assertEquals(gold - 100, city.gold());
+        assertEquals(Math.min(100, loyalty + gain), o.loyalty());
         assertTrue(Court.rewardBlocker(campaign, city, o.id()).isPresent(), "同一武将每旬只能褒奖一次");
     }
 

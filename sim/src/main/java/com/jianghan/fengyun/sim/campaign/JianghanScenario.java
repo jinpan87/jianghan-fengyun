@@ -8,6 +8,7 @@ import com.jianghan.fengyun.sim.economy.Season;
 import com.jianghan.fengyun.sim.faction.Faction;
 import com.jianghan.fengyun.sim.faction.Personality;
 import com.jianghan.fengyun.sim.officer.Aptitude;
+import com.jianghan.fengyun.sim.officer.Bonds;
 import com.jianghan.fengyun.sim.officer.Officer;
 import com.jianghan.fengyun.sim.officer.OfficerRole;
 import com.jianghan.fengyun.sim.officer.Person;
@@ -369,7 +370,7 @@ public final class JianghanScenario {
         for (int i = 0; i < order.length; i++) {
             p = p.withAptitude(order[i], Aptitude.valueOf(String.valueOf(aptitudes.charAt(i))));
         }
-        people.add(Skills.assign(p));
+        people.add(Bonds.apply(Skills.assign(p)));
     }
 
     private void station(List<City> cities, String cityId, String factionId, String... personIds) {

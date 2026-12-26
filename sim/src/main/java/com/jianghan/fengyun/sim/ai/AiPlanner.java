@@ -142,7 +142,42 @@ public final class AiPlanner {
             if (a.men() - men < Armies.MIN_SPLIT || Armies.splitBlocker(campaign, a, vanLead.id(), men).isPresent()) {
                 continue;
             }
-            Army van = Armies.split(campaign, a, vanLead.id(), men);
+            java.util.EnumMap<com.jianghan.fengyun.sim.army.TroopType, Integer> give =
+                new java.util.EnumMap<>(com.jianghan.fengyun.sim.army.TroopType.class);
+            int total = Math.max(1, a.men());
+            int got = 0;
+            for (com.jianghan.fengyun.sim.army.TroopType t : com.jianghan.fengyun.sim.army.TroopType.values()) {
+                int have = 0;
+                for (var slot : a.slots()) {
+                    if (slot.troop() == t) {
+                        have += slot.men();
+                    }
+                }
+                int take = have * men / total;
+                if (take > 0) {
+                    give.put(t, take);
+                    got += take;
+                }
+            }
+            if (got < men) {
+                for (var slot : a.slots()) {
+                    if (got >= men) {
+                        break;
+                    }
+                    int extra = Math.min(slot.men() - give.getOrDefault(slot.troop(), 0), men - got);
+                    if (extra > 0) {
+                        give.merge(slot.troop(), extra, Integer::sum);
+                        got += extra;
+                    }
+                }
+            }
+            var order = new Armies.SplitOrder(vanLead.id(), null, java.util.List.of(), java.util.List.of(),
+                com.jianghan.fengyun.sim.army.Formation.BALANCED, Armies.layout(
+                    com.jianghan.fengyun.sim.army.Formation.BALANCED, give), null, null);
+            if (Armies.splitBlocker(campaign, a, order).isPresent()) {
+                continue;
+            }
+            Army van = Armies.split(campaign, a, order);
             Army enemy = campaign.armies().stream()
                 .filter(o -> campaign.hostile(faction.id(), o.factionId()) && HexMath.distance(o.hex(), van.hex()) <= 2)
                 .findFirst().orElse(null);

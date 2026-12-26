@@ -13,6 +13,8 @@ import com.jianghan.fengyun.sim.city.Engines;
 import com.jianghan.fengyun.sim.city.Facility;
 import com.jianghan.fengyun.sim.city.TroopPool;
 import com.jianghan.fengyun.sim.economy.Season;
+import com.jianghan.fengyun.sim.faction.Faction;
+import com.jianghan.fengyun.sim.faction.Personality;
 import com.jianghan.fengyun.sim.officer.Officer;
 import com.jianghan.fengyun.sim.officer.OfficerRole;
 import com.jianghan.fengyun.sim.officer.Person;
@@ -34,7 +36,7 @@ import java.util.zip.CRC32;
 public final class CampaignSave {
 
     public static final int FORMAT = 2;
-    public static final String RULE = "0.3.18";
+    public static final String RULE = "0.3.23";
     public static final String SCENARIO = "qunxiong";
     public static final String SCENARIO_NAME = "群雄割据 · 兴平元年六月";
 
@@ -65,6 +67,18 @@ public final class CampaignSave {
         line(b, "serial", campaign.armySerial());
         for (String id : campaign.foundedIds()) {
             line(b, "founded", id);
+        }
+        for (Faction f : campaign.factions()) {
+            line(b, "faction", f.id(), f.name(), f.colorRgb(), f.personality().name(), f.isPlayer() ? 1 : 0);
+        }
+        for (Map.Entry<String, String> e : campaign.rulers().entrySet()) {
+            line(b, "ruler", e.getKey(), e.getValue());
+        }
+        for (Map.Entry<String, String> e : campaign.heirs().entrySet()) {
+            line(b, "heir", e.getKey(), e.getValue());
+        }
+        for (Campaign.PendingCaptive pending : campaign.pendingCaptives()) {
+            line(b, "pending", pending.officerId(), pending.cityId(), pending.captorFactionId(), pending.oldFactionId());
         }
         for (String id : campaign.capturedThisDecade()) {
             line(b, "captured", id);
@@ -129,7 +143,7 @@ public final class CampaignSave {
         for (Officer o : campaign.officers()) {
             line(b, "officer", o.id(), o.factionId(), nz(o.cityId()), nz(o.armyId()), o.role().name(),
                 nz(o.capturedBy()), nz(o.prisonCityId()), o.loyalty(), o.injured() ? 1 : 0,
-                o.rewardedDecade(), o.recruitedDecade());
+                o.rewardedDecade(), o.recruitedDecade(), o.executed() ? 1 : 0, o.wandering() ? 1 : 0);
         }
         for (Army a : campaign.armies()) {
             line(b, "army", a.id(), a.factionId(), a.payCityId(), a.hex().q(), a.hex().r(), a.formation().name(),
@@ -200,6 +214,14 @@ public final class CampaignSave {
         campaign.restoreClock(p.year, p.month, p.decade, p.day, p.season, p.rain);
         campaign.restoreArmySerial(p.serial);
         campaign.restoreFounded(p.founded);
+        for (Faction saved : p.factions) {
+            boolean exists = campaign.factions().stream().anyMatch(f -> f.id().equals(saved.id()));
+            if (exists) {
+                campaign.replaceFaction(saved);
+            } else {
+                campaign.addFaction(saved);
+            }
+        }
         campaign.restoreCapturedThisDecade(p.captured);
         campaign.restoreLog(p.log);
         campaign.clearAlliances();
@@ -244,8 +266,17 @@ public final class CampaignSave {
                 campaign.addOfficer(live);
             }
             live.restoreState(saved.factionId(), saved.cityId(), saved.armyId(), saved.role(), saved.capturedBy(),
-                saved.prisonCityId(), saved.loyalty(), saved.injured(), saved.rewardedDecade(), saved.recruitedDecade());
+                saved.prisonCityId(), saved.loyalty(), saved.injured(), saved.rewardedDecade(), saved.recruitedDecade(),
+                saved.executed(), saved.wandering());
         }
+        if (!p.rulers.isEmpty()) {
+            campaign.restoreRulers(p.rulers);
+        }
+        if (!p.heirs.isEmpty()) {
+            campaign.restoreHeirs(p.heirs);
+        }
+        com.jianghan.fengyun.sim.officer.Loyalty.sync(campaign);
+        campaign.restorePendingCaptives(p.pending);
         campaign.clearArmies();
         for (Army army : p.armies.values()) {
             campaign.addArmy(army);
@@ -341,6 +372,11 @@ public final class CampaignSave {
     private static void readBody(Parsed p, Map<String, Army> armies, String[] t) {
         switch (t[0]) {
             case "founded" -> p.founded.add(t[1]);
+            case "faction" -> p.factions.add(new Faction(t[1], t[2], Integer.parseInt(t[3]),
+                Personality.valueOf(t[4]), "1".equals(t[5])));
+            case "ruler" -> p.rulers.put(t[1], t[2]);
+            case "heir" -> p.heirs.put(t[1], t[2]);
+            case "pending" -> p.pending.add(new Campaign.PendingCaptive(t[1], t[2], t[3], t[4]));
             case "captured" -> p.captured.add(t[1]);
             case "log" -> p.log.add(t[1]);
             case "rel" -> p.relations.put(t[1], Integer.parseInt(t[2]));
@@ -399,7 +435,8 @@ public final class CampaignSave {
                 Officer o = new Officer(id, stub, t[2], emptyToNull(t[3]) == null ? "xiaopei" : t[3], OfficerRole.IDLE);
                 o.restoreState(t[2], emptyToNull(t[3]), emptyToNull(t[4]), OfficerRole.valueOf(t[5]),
                     emptyToNull(t[6]), emptyToNull(t[7]), Integer.parseInt(t[8]), "1".equals(t[9]),
-                    Integer.parseInt(t[10]), Integer.parseInt(t[11]));
+                    Integer.parseInt(t[10]), Integer.parseInt(t[11]),
+                    t.length > 12 && "1".equals(t[12]), t.length > 13 && "1".equals(t[13]));
                 p.officers.put(id, o);
             }
             case "army" -> {
@@ -539,6 +576,10 @@ public final class CampaignSave {
         boolean rain;
         int serial;
         final List<String> founded = new ArrayList<>();
+        final List<Faction> factions = new ArrayList<>();
+        final Map<String, String> rulers = new LinkedHashMap<>();
+        final Map<String, String> heirs = new LinkedHashMap<>();
+        final List<Campaign.PendingCaptive> pending = new ArrayList<>();
         final List<String> captured = new ArrayList<>();
         final List<String> log = new ArrayList<>();
         final Map<String, Integer> relations = new LinkedHashMap<>();

@@ -6,7 +6,9 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.jianghan.fengyun.sim.army.TroopType;
 import com.jianghan.fengyun.sim.economy.Supervision;
+import com.jianghan.fengyun.sim.officer.Bonds;
 import com.jianghan.fengyun.sim.officer.Officer;
+import com.jianghan.fengyun.sim.officer.Person;
 import com.jianghan.fengyun.sim.officer.Stats5;
 import com.jianghan.fengyun.sim.campaign.Campaign;
 
@@ -17,7 +19,7 @@ import com.jianghan.fengyun.sim.campaign.Campaign;
 public final class OfficerCard {
 
     private static final float W = 330f;
-    private static final float H = 292f;
+    private static final float H = 328f;
 
     private static final Color GOLD = new Color(1f, 0.85f, 0.35f, 1f);
     private static final Color GREEN = new Color(0.55f, 0.85f, 0.55f, 1f);
@@ -73,6 +75,11 @@ public final class OfficerCard {
         double g = Supervision.governScore(o);
         canvas.text(body, "治理分 " + Math.round(g) + "（监管满格加成 +" + String.format("%.0f%%", Supervision.MAX_BONUS * 100) + "）",
             x + 16f, ay - 22f, Canvas.DIM);
+        String rulerId = campaign.rulerId(o.factionId());
+        Person ruler = rulerId == null ? null : campaign.officer(rulerId).person();
+        canvas.text(body, "忠诚 " + o.loyalty() + "  相性 " + o.person().affinity()
+            + (ruler == null ? "" : "  " + Bonds.label(o.person(), ruler)),
+            x + 16f, ay - 44f, Canvas.TEXT);
         canvas.flush(shapes, batch);
     }
 }

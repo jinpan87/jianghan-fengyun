@@ -27,6 +27,8 @@ public final class Marching {
     public static final int MOVE_CARRY_CAP = 8;
     /** 乘船时水面入格点数。 */
     public static final int SAIL_COST = 5;
+    /** 道路跨河的桥梁附加点数（设计书：桥梁额外 1 点）。 */
+    public static final int BRIDGE_EXTRA = 1;
 
     private Marching() {
     }
@@ -57,6 +59,16 @@ public final class Marching {
         return enterCost(map, from, to, troops, raining, false, false, false);
     }
 
+    /** 道路铺过的河道或湖面视为桥梁，陆军可以不过船直接走过。 */
+    public static boolean landBridge(WorldMap map, Hex h) {
+        return h != null && map.contains(h) && map.sailable(h) && map.roadAt(h) != RoadGrade.NONE;
+    }
+
+    /** 必须乘船才能停留的水面：没有道路的河道与湖面。 */
+    public static boolean openWater(WorldMap map, Hex h) {
+        return h != null && map.sailable(h) && !landBridge(map, h);
+    }
+
     /**
      * 入格成本。
      *
@@ -69,8 +81,15 @@ public final class Marching {
         boolean fromFerry, boolean embarked, boolean toFerry
     ) {
         Terrain terrain = map.terrainAt(to);
-        boolean waterTo = map.sailable(to);
-        boolean waterFrom = from != null && map.sailable(from);
+        boolean bridgeTo = landBridge(map, to);
+        boolean waterTo = openWater(map, to);
+        boolean waterFrom = from != null && openWater(map, from);
+        if (bridgeTo) {
+            if (embarked || waterFrom) {
+                return SAIL_COST;
+            }
+            return map.roadAt(to).enterCost() + BRIDGE_EXTRA;
+        }
         if (waterTo) {
             if (embarked || waterFrom || fromFerry) {
                 return SAIL_COST;
@@ -143,7 +162,7 @@ public final class Marching {
         int[] came = new int[total];
         Arrays.fill(g, Integer.MAX_VALUE);
         Arrays.fill(came, -1);
-        boolean startWater = startEmbarked || map.sailable(start);
+        boolean startWater = startEmbarked || openWater(map, start);
         int s = index(map, start) * 2 + (startWater ? 1 : 0);
         g[s] = 0;
         PriorityQueue<long[]> open = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
@@ -176,7 +195,7 @@ public final class Marching {
                 if (step == BLOCKED) {
                     continue;
                 }
-                boolean nextEmbarked = map.sailable(nb);
+                boolean nextEmbarked = openWater(map, nb);
                 int ni = niHex * 2 + (nextEmbarked ? 1 : 0);
                 if (closed[ni]) {
                     continue;

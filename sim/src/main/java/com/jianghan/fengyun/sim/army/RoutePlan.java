@@ -151,9 +151,9 @@ public final class RoutePlan {
         if (!allowCity && campaign.cityAt(to).isPresent()) {
             return false;
         }
-        boolean embarked = army.embarked() || campaign.map().sailable(from);
+        boolean embarked = army.embarked() || Marching.openWater(campaign.map(), from);
         if (!from.equals(army.hex())) {
-            embarked = campaign.map().sailable(from);
+            embarked = Marching.openWater(campaign.map(), from);
         }
         return Marching.enterCost(campaign.map(), from, to, troopsOf(army), campaign.raining(),
             campaign.hasFerry(from), embarked, campaign.hasFerry(to)) != Marching.BLOCKED;

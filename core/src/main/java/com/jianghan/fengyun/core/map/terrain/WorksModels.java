@@ -147,7 +147,12 @@ public final class WorksModels implements AutoCloseable {
         b.box(b.body, 0f, 0.78f, 0.08f, 1.7f, t, wallH, STONE);
         b.box(b.body, -0.78f, 0f, 0.08f, t, 1.5f, wallH, STONE);
         b.box(b.body, 0.78f, 0f, 0.08f, t, 1.5f, wallH, STONE);
+        for (float x = -0.70f; x <= 0.70f; x += 0.28f) {
+            b.box(b.body, x, -0.78f, 0.08f + wallH, 0.10f, t, 0.08f, STONE);
+            b.box(b.body, x, 0.78f, 0.08f + wallH, 0.10f, t, 0.08f, STONE);
+        }
         b.box(b.body, 0f, 0f, 0.08f, 0.55f, 0.42f, wallH + 0.16f, STONE);
+        b.box(b.body, 0f, -0.78f, 0.08f, 0.22f, 0.16f, wallH * 0.7f, new float[] {0.10f, 0.08f, 0.06f});
         b.box(b.body, 0.62f, 0.55f, 0.08f, 0.04f, 0.04f, wallH + 0.42f, WOOD);
         b.flag(0.64f, 0.55f, wallH + 0.52f, 0.30f, 0.15f);
     }

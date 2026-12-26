@@ -46,6 +46,7 @@ public final class TerrainRenderer implements AutoCloseable {
     private final TerrainProps props;
     private final CityModels cityModels;
     private final WorksModels worksModels;
+    private final PassModels passModels;
     private Campaign campaign;
     private final ShaderProgram terrainShader;
     private final ShaderProgram riverShader;
@@ -91,6 +92,7 @@ public final class TerrainRenderer implements AutoCloseable {
         props = new TerrainProps(world, cover, cityPoints);
         cityModels = new CityModels(world, campaign, layout);
         worksModels = new WorksModels(world, layout);
+        passModels = new PassModels(world, campaign, layout);
         rivers = RiverRibbons.build(world);
 
         terrainShader = compile(TERRAIN_VERT, TERRAIN_FRAG);
@@ -172,8 +174,6 @@ public final class TerrainRenderer implements AutoCloseable {
         }
 
         props.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND);
-        cityModels.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND, campaign);
-        worksModels.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND, campaign);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -196,6 +196,23 @@ public final class TerrainRenderer implements AutoCloseable {
         Gdx.gl.glDisable(GL20.GL_POLYGON_OFFSET_FILL);
         Gdx.gl.glDepthMask(true);
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
+    }
+
+    /** 城池与屯兵工事画在道路之上，避免路面盖住城墙和城标。 */
+    public void renderStructures(Camera camera, float distance) {
+        float fogNear = distance * 1.4f;
+        float fogFar = distance * 3.2f + 600f;
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL);
+        Gdx.gl.glDepthMask(true);
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE);
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+        cityModels.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND, campaign);
+        worksModels.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND, campaign);
+        passModels.render(camera, distance, fogNear, fogFar, TerrainAlbedo.BACKGROUND);
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
     }
 
     // ------------------------------------------------------------------ 构建
@@ -355,6 +372,7 @@ public final class TerrainRenderer implements AutoCloseable {
         props.close();
         cityModels.close();
         worksModels.close();
+        passModels.close();
         terrainShader.dispose();
         riverShader.dispose();
     }

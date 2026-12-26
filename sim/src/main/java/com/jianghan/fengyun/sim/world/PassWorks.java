@@ -25,6 +25,47 @@ final class PassWorks {
         map.refreshWaters();
     }
 
+    /** 关隘旁的河面不铺路，避免陆军沿桥绕开关城。 */
+    static void keepGatesUnbridged(WorldMap map) {
+        for (Landmark mark : map.landmarks()) {
+            if (mark.kind() != Landmark.Kind.PASS) {
+                continue;
+            }
+            for (Hex n : HexMath.neighbors(mark.hex())) {
+                if (map.contains(n) && map.sailable(n)) {
+                    map.setRoad(n, RoadGrade.NONE);
+                }
+            }
+        }
+    }
+
+    /**
+     * 拆桥之后把引道重新接到关城，保证关隘两侧仍从关城通过。
+     */
+    static void relinkGates(WorldMap map) {
+        for (Landmark mark : map.landmarks()) {
+            if (mark.kind() != Landmark.Kind.PASS) {
+                continue;
+            }
+            Hex gate = mark.hex();
+            map.upgradeRoad(gate, RoadGrade.MOUNTAIN);
+            for (Hex door : HexMath.neighbors(gate)) {
+                if (!map.contains(door) || map.terrainAt(door) == Terrain.PEAK || map.seaAt(door)) {
+                    continue;
+                }
+                for (Hex n : HexMath.neighbors(door)) {
+                    if (n.equals(gate) || !map.contains(n)) {
+                        continue;
+                    }
+                    if (map.roadAt(n) != RoadGrade.NONE) {
+                        map.upgradeRoad(door, RoadGrade.MOUNTAIN);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     private static void sealOne(WorldMap map, Hex gate) {
         List<Hex> land = new ArrayList<>();
         for (Hex n : HexMath.neighbors(gate)) {
@@ -98,7 +139,67 @@ final class PassWorks {
                 }
             }
         }
+        cutBypass(map, a, b, gate, keep);
         map.set(gate, Terrain.GATE);
+    }
+
+    /** 若仍能绕开关城，就把绕行路上靠近关隘的陆地改成山峰。 */
+    private static void cutBypass(WorldMap map, Hex a, Hex b, Hex gate, Set<Hex> keep) {
+        for (int guard = 0; guard < 24 && canReachAvoiding(map, a, b, gate); guard++) {
+            List<Hex> path = avoidingPath(map, a, b, gate);
+            if (path == null) {
+                return;
+            }
+            boolean cut = false;
+            for (Hex h : path) {
+                if (keep.contains(h) || HexMath.distance(h, gate) > 3) {
+                    continue;
+                }
+                Terrain t = map.terrainAt(h);
+                if (t == Terrain.CITY || t == Terrain.GATE || map.sailable(h) || t == Terrain.WATER
+                    || t == Terrain.PEAK) {
+                    continue;
+                }
+                map.set(h, Terrain.PEAK);
+                cut = true;
+                break;
+            }
+            if (!cut) {
+                return;
+            }
+        }
+    }
+
+    private static List<Hex> avoidingPath(WorldMap map, Hex start, Hex goal, Hex blocked) {
+        ArrayList<Hex> q = new ArrayList<>();
+        java.util.Map<Hex, Hex> came = new java.util.HashMap<>();
+        q.add(start);
+        came.put(start, null);
+        came.put(blocked, blocked);
+        int qi = 0;
+        while (qi < q.size()) {
+            Hex h = q.get(qi++);
+            for (Hex n : HexMath.neighbors(h)) {
+                if (!map.contains(n) || came.containsKey(n)) {
+                    continue;
+                }
+                Terrain t = map.terrainAt(n);
+                if (t == Terrain.PEAK || t == Terrain.WATER || t == Terrain.RIVER
+                    || map.sailable(n) || map.seaAt(n)) {
+                    continue;
+                }
+                came.put(n, h);
+                if (n.equals(goal)) {
+                    List<Hex> path = new ArrayList<>();
+                    for (Hex c = goal; c != null; c = came.get(c)) {
+                        path.add(c);
+                    }
+                    return path;
+                }
+                q.add(n);
+            }
+        }
+        return null;
     }
 
     /** 不经过关隘格时，两侧陆地是否仍能走到。 */
@@ -119,7 +220,8 @@ final class PassWorks {
                     continue;
                 }
                 Terrain t = map.terrainAt(n);
-                if (t == Terrain.PEAK || t == Terrain.WATER || map.seaAt(n)) {
+                if (t == Terrain.PEAK || t == Terrain.WATER || t == Terrain.RIVER
+                    || map.sailable(n) || map.seaAt(n)) {
                     continue;
                 }
                 if (n.equals(goal)) {
@@ -136,7 +238,7 @@ final class PassWorks {
         List<Hex> land = new ArrayList<>();
         for (Hex n : HexMath.neighbors(gate)) {
             if (map.contains(n) && map.terrainAt(n) != Terrain.PEAK && map.terrainAt(n) != Terrain.WATER
-                && !map.seaAt(n)) {
+                && !map.sailable(n) && !map.seaAt(n)) {
                 land.add(n);
             }
         }

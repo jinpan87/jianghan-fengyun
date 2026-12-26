@@ -35,6 +35,45 @@ public final class HexMath {
         return out;
     }
 
+    /**
+     * 从 from 看向 to 的朝向，取值 0–5，对应六个邻向。
+     * 同格返回 0；不相邻时取夹角最近的邻向。
+     */
+    public static int direction(Hex from, Hex to) {
+        int dq = to.q() - from.q();
+        int dr = to.r() - from.r();
+        if (dq == 0 && dr == 0) {
+            return 0;
+        }
+        for (int i = 0; i < DIRS.length; i++) {
+            if (DIRS[i][0] == dq && DIRS[i][1] == dr) {
+                return i;
+            }
+        }
+        double[] a = toPixel(from, 1.0);
+        double[] b = toPixel(to, 1.0);
+        double ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        int best = 0;
+        double bestDiff = Double.MAX_VALUE;
+        for (int i = 0; i < DIRS.length; i++) {
+            Hex n = new Hex(from.q() + DIRS[i][0], from.r() + DIRS[i][1]);
+            double[] p = toPixel(n, 1.0);
+            double nang = Math.atan2(p[1] - a[1], p[0] - a[0]);
+            double diff = Math.abs(ang - nang);
+            diff = Math.min(diff, Math.PI * 2 - diff);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** 相对朝向：0 正面，1/2 右侧，3 背面，4/5 左侧。 */
+    public static int relative(int facing, int toward) {
+        return Math.floorMod(toward - facing, 6);
+    }
+
     /** 格坐标转像素中心，返回 {x, y}，y 向下。 */
     public static double[] toPixel(Hex h, double size) {
         double x = size * (SQRT3 * h.q() + (SQRT3 / 2.0) * h.r());

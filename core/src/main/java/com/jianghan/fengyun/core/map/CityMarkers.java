@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 城池标记与名字，随缩放分两档：
  * <ul>
- *   <li>拉近：显示 2.5D 的城池模型（由 {@link CityModels} 画在地表上），这里只负责名字与选中圈；</li>
+ *   <li>拉近：显示 2.5D 的城池模型（由 {@link CityModels} 画在地表上），这里负责名字、城内兵力、城防耐久与选中圈；</li>
  *   <li>拉远：城池模型缩小淡出，换成固定大小的图标点——州城大且带金环，郡城小；</li>
  *   <li>两档之间有一段过渡，图标淡入、模型缩小，不会突然跳变。</li>
  * </ul>
@@ -31,6 +31,10 @@ public final class CityMarkers implements AutoCloseable {
 
     /** 相机距离达到它时隐藏郡城名字（选中的除外），同时开始标州名。 */
     public static final float SMALL_LABEL_DISTANCE = 1400f;
+    /** 拉近到这一档时，城名下标出城内兵力和城防耐久。 */
+    private static final float DETAIL_DISTANCE = 1100f;
+    private static final float BAR_W = 46f;
+    private static final float BAR_H = 4.5f;
 
     private static final float PROVINCE_ICON = 13f;
     private static final float PREFECTURE_ICON = 9.5f;
@@ -104,6 +108,11 @@ public final class CityMarkers implements AutoCloseable {
                 drawIcon(shapes, campaign, p);
             }
         }
+        if (distance < DETAIL_DISTANCE) {
+            for (Placed p : placed) {
+                drawWallBar(shapes, p);
+            }
+        }
         shapes.end();
 
         if (selected != null) {
@@ -132,13 +141,22 @@ public final class CityMarkers implements AutoCloseable {
             }
             glyphs.setText(font, p.city.name());
             font.setColor(capital ? CAPITAL_LABEL : Color.WHITE);
-            float labelY = p.iconMode() ? p.y - 3f : p.y - p.radius * 0.45f - 2f;
+            float labelY = labelY(p);
             font.draw(batch, glyphs, p.x - glyphs.width / 2f, labelY);
-            if (distance < 1100f) {
-                String wall = "墙 " + p.city.wall() + "/" + p.city.wallMax();
+            if (distance < DETAIL_DISTANCE) {
+                String troops = Integer.toString(p.city.pool().total());
+                glyphs.setText(font, troops);
+                float troopsW = glyphs.width;
+                String wall = p.city.wall() + "/" + p.city.wallMax();
                 glyphs.setText(font, wall);
-                font.setColor(0.93f, 0.86f, 0.62f, 1f);
-                font.draw(batch, glyphs, p.x - glyphs.width / 2f, labelY - 16f);
+                float wallW = glyphs.width;
+                float gap = 10f;
+                float x0 = p.x - (troopsW + gap + wallW) / 2f;
+                float detailY = labelY - 15f;
+                font.setColor(0.96f, 0.93f, 0.80f, 1f);
+                font.draw(batch, troops, x0, detailY);
+                font.setColor(0.62f, 0.82f, 0.96f, 1f);
+                font.draw(batch, wall, x0 + troopsW + gap, detailY);
             }
         }
         batch.end();
@@ -246,6 +264,25 @@ public final class CityMarkers implements AutoCloseable {
         };
     }
 
+    private static float labelY(Placed p) {
+        return p.iconMode() ? p.y - 3f : p.y - Math.max(42f, p.radius * 1.85f) - 8f;
+    }
+
+    /** 城名下面的细条，长度表示当前耐久占上限的比例。 */
+    private void drawWallBar(ShapeRenderer shapes, Placed p) {
+        float frac = p.city.wallMax() <= 0
+            ? 0f
+            : Math.max(0f, Math.min(1f, p.city.wall() / (float) p.city.wallMax()));
+        float x = p.x - BAR_W / 2f;
+        float y = labelY(p) - 24f;
+        shapes.setColor(0.08f, 0.10f, 0.14f, 0.82f);
+        shapes.rect(x - 1f, y - 1f, BAR_W + 2f, BAR_H + 2f);
+        shapes.setColor(0.18f, 0.22f, 0.28f, 0.90f);
+        shapes.rect(x, y, BAR_W, BAR_H);
+        shapes.setColor(0.32f, 0.62f, 0.92f, 0.95f);
+        shapes.rect(x, y, BAR_W * frac, BAR_H);
+    }
+
     // ------------------------------------------------------------------ 图标点
     //
     // 原创图标：深色描边的圆盘，里面是势力色底和一座小城楼剪影（三个垛口 + 城门）。
@@ -285,22 +322,26 @@ public final class CityMarkers implements AutoCloseable {
         shapes.setColor(c(factionColor, a));
         shapes.circle(cx, cy, r * 0.8f, 28);
 
-        // 城楼剪影
+        // 城墙轮廓：州城大方、郡城中方、小城只留矮墙
         shapes.setColor(c(LIGHT, a));
-        float bw = r * 0.82f;
-        float bh = r * 0.5f;
+        float bw = p.city.tier() == CityTier.SMALL ? r * 0.70f : r * 0.88f;
+        float bh = p.city.tier() == CityTier.PROVINCE ? r * 0.58f : r * 0.48f;
         float bx = cx - bw / 2f;
-        float by = cy - r * 0.34f;
+        float by = cy - r * 0.36f;
         shapes.rect(bx, by, bw, bh);
+        shapes.setColor(c(DARK, a));
+        shapes.rect(bx + 1.2f, by + 1.2f, bw - 2.4f, bh - 2.4f);
+        shapes.setColor(c(LIGHT, a));
+        shapes.rect(bx + 2.2f, by + 2.2f, bw - 4.4f, bh - 4.4f);
         if (p.city.tier() != CityTier.SMALL) {
-            float mw = bw * 0.26f;
-            float mh = r * 0.2f;
+            float mw = bw * 0.22f;
+            float mh = r * (p.city.tier() == CityTier.PROVINCE ? 0.24f : 0.18f);
             shapes.rect(bx, by + bh, mw, mh);
             shapes.rect(cx - mw / 2f, by + bh, mw, mh);
             shapes.rect(bx + bw - mw, by + bh, mw, mh);
         }
         shapes.setColor(c(factionColor, a));
-        shapes.rect(cx - bw * 0.14f, by, bw * 0.28f, bh * 0.62f);
+        shapes.rect(cx - bw * 0.12f, by + 2.2f, bw * 0.24f, bh * 0.55f);
     }
 
     @Override

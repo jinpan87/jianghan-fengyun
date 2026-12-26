@@ -284,7 +284,8 @@ public final class Armies {
         int points = 0;
         List<Hex> path = army.path();
         for (int i = army.pathIndex(); i + 1 < path.size(); i++) {
-            boolean embarked = i == army.pathIndex() ? army.embarked() : campaign.map().sailable(path.get(i));
+            boolean embarked = i == army.pathIndex() ? army.embarked()
+                : Marching.openWater(campaign.map(), path.get(i));
             int c = Marching.enterCost(campaign.map(), path.get(i), path.get(i + 1), troops, campaign.raining(),
                 campaign.hasFerry(path.get(i)), embarked, campaign.hasFerry(path.get(i + 1)));
             points += c == Marching.BLOCKED ? 6 : c;
@@ -660,11 +661,48 @@ public final class Armies {
         return freeNeighbor(campaign, army.hex(), toward);
     }
 
+    /** 分兵指令：先头自选职务、阵型、阵位与粮械（设计书 70.1）。 */
+    public record SplitOrder(
+        String generalId,
+        String strategistId,
+        List<String> lieutenantIds,
+        List<String> retinueIds,
+        Formation formation,
+        List<SlotPlan> slots,
+        Integer food,
+        Engines engines
+    ) {
+        public SplitOrder {
+            lieutenantIds = lieutenantIds == null ? List.of() : List.copyOf(lieutenantIds);
+            retinueIds = retinueIds == null ? List.of() : List.copyOf(retinueIds);
+            slots = slots == null ? List.of() : List.copyOf(slots);
+        }
+
+        public int totalMen() {
+            return slots.stream().mapToInt(SlotPlan::men).sum();
+        }
+
+        public Map<TroopType, Integer> troops() {
+            EnumMap<TroopType, Integer> m = new EnumMap<>(TroopType.class);
+            for (SlotPlan p : slots) {
+                if (p.men() > 0) {
+                    m.merge(p.troop(), p.men(), Integer::sum);
+                }
+            }
+            return m;
+        }
+    }
+
     /** 不能分兵的原因；可以则为空。 */
     public static Optional<String> splitBlocker(Campaign campaign, Army army, String generalId, int men) {
+        return splitBlocker(campaign, army, defaultSplitOrder(army, generalId, men));
+    }
+
+    public static Optional<String> splitBlocker(Campaign campaign, Army army, SplitOrder order) {
         if (army.status() == ArmyStatus.RETREATING) {
             return Optional.of("部队正在撤退");
         }
+        int men = order.totalMen();
         if (men < MIN_SPLIT) {
             return Optional.of("分出的兵力至少 " + MIN_SPLIT);
         }
@@ -675,12 +713,60 @@ public final class Armies {
         if (officers.size() < 2) {
             return Optional.of("军中至少要有两名可用武将");
         }
-        if (generalId == null || generalId.equals(army.generalId())) {
+        if (order.generalId() == null || order.generalId().equals(army.generalId())) {
             return Optional.of("先头主将不能是原军主将");
         }
-        Officer lead = officers.stream().filter(o -> o.id().equals(generalId)).findFirst().orElse(null);
-        if (lead == null) {
-            return Optional.of("先头主将不在本军");
+        List<String> all = new ArrayList<>();
+        all.add(order.generalId());
+        if (order.strategistId() != null) {
+            all.add(order.strategistId());
+        }
+        all.addAll(order.lieutenantIds());
+        all.addAll(order.retinueIds());
+        if (all.stream().distinct().count() != all.size()) {
+            return Optional.of("同一武将不能担任多个职务");
+        }
+        for (String id : all) {
+            if (officers.stream().noneMatch(o -> o.id().equals(id))) {
+                return Optional.of("先头武将不在本军");
+            }
+        }
+        Officer lead = campaign.officer(order.generalId());
+        if (men > CombatStats.leadCap(lead.stats().lead())) {
+            return Optional.of("超过主将带兵上限 " + CombatStats.leadCap(lead.stats().lead()));
+        }
+        EnumMap<TroopType, Integer> stock = troopStock(army);
+        for (Map.Entry<TroopType, Integer> e : order.troops().entrySet()) {
+            if (e.getValue() > stock.getOrDefault(e.getKey(), 0)) {
+                return Optional.of(e.getKey().label() + "不足");
+            }
+        }
+        java.util.Set<SlotId> seen = new java.util.HashSet<>();
+        java.util.Set<String> captains = new java.util.HashSet<>();
+        for (SlotPlan p : order.slots()) {
+            if (p.men() < 0) {
+                return Optional.of("阵位人数不能为负");
+            }
+            if (!seen.add(p.slot())) {
+                return Optional.of(p.slot().label() + "重复编成");
+            }
+            if (p.officerId() != null) {
+                if (!all.contains(p.officerId())) {
+                    return Optional.of(p.slot().label() + "带队武将须在先头编制内");
+                }
+                if (!captains.add(p.officerId())) {
+                    return Optional.of("同一武将不能带领两个阵位");
+                }
+            }
+        }
+        int food = order.food() == null ? defaultSplitFood(army, men) : order.food();
+        if (food < 0 || food > army.food()) {
+            return Optional.of("先头军粮不能超过原军");
+        }
+        Engines gear = order.engines() == null ? defaultSplitEngines(army, men) : order.engines();
+        if (gear.ram() > army.engines().ram() || gear.tower() > army.engines().tower()
+            || gear.catapult() > army.engines().catapult()) {
+            return Optional.of("先头器械不能超过原军");
         }
         if (splitHex(campaign, army) == null) {
             return Optional.of("旁边没有空地安顿先头");
@@ -688,61 +774,61 @@ public final class Armies {
         return Optional.empty();
     }
 
-    /** 分出先头。调用前先 {@link #splitBlocker}。 */
+    /** 分出先头。调用前先 {@link #splitBlocker}。按人数比例拆兵，兼容旧调用。 */
     public static Army split(Campaign campaign, Army army, String generalId, int men) {
-        String err = splitBlocker(campaign, army, generalId, men).orElse(null);
+        return split(campaign, army, defaultSplitOrder(army, generalId, men));
+    }
+
+    /** 按编成分出先头。原军留下的兵留在原来的阵位。 */
+    public static Army split(Campaign campaign, Army army, SplitOrder order) {
+        String err = splitBlocker(campaign, army, order).orElse(null);
         if (err != null) {
             throw new IllegalStateException(err);
         }
+        int men = order.totalMen();
         int total = army.men();
-        EnumMap<TroopType, Integer> giveReady = new EnumMap<>(TroopType.class);
         EnumMap<TroopType, Integer> giveHurt = new EnumMap<>(TroopType.class);
-        int[] take = new int[army.slots().size()];
-        int got = 0;
-        for (int i = 0; i < army.slots().size(); i++) {
-            take[i] = army.slots().get(i).men() * men / total;
-            got += take[i];
+        for (Map.Entry<TroopType, Integer> e : order.troops().entrySet()) {
+            int ready = troopStock(army).getOrDefault(e.getKey(), 0);
+            int wounded = troopWounded(army, e.getKey());
+            int hurt = ready <= 0 ? 0 : wounded * e.getValue() / ready;
+            giveHurt.put(e.getKey(), hurt);
+            deductTroop(army, e.getKey(), e.getValue(), hurt);
         }
-        int diff = men - got;
-        while (diff != 0) {
-            int pick = -1;
-            for (int i = 0; i < take.length; i++) {
-                int room = diff > 0 ? army.slots().get(i).men() - take[i] : take[i];
-                if (room <= 0) {
-                    continue;
-                }
-                if (pick < 0 || room > (diff > 0
-                    ? army.slots().get(pick).men() - take[pick] : take[pick])) {
-                    pick = i;
-                }
-            }
-            if (pick < 0) {
-                break;
-            }
-            take[pick] += diff > 0 ? 1 : -1;
-            diff += diff > 0 ? -1 : 1;
-        }
-        for (int i = 0; i < take.length; i++) {
-            FormationSlot slot = army.slots().get(i);
-            int hurt = total == 0 ? 0 : slot.wounded() * men / total;
-            giveReady.merge(slot.troop(), take[i], Integer::sum);
-            giveHurt.merge(slot.troop(), hurt, Integer::sum);
-            slot.setMen(slot.men() - take[i]);
-            slot.setWounded(slot.wounded() - hurt);
-        }
-        int food = army.food() * men / total;
-        Engines gear = army.engines();
-        Engines giveGear = new Engines(gear.ram() * men / total, gear.tower() * men / total, gear.catapult() * men / total);
+        int food = order.food() == null ? defaultSplitFood(army, men) : order.food();
+        Engines giveGear = order.engines() == null ? defaultSplitEngines(army, men) : order.engines();
         army.setFood(army.food() - food);
-        army.setEngines(new Engines(gear.ram() - giveGear.ram(), gear.tower() - giveGear.tower(),
-            gear.catapult() - giveGear.catapult()));
+        army.setEngines(new Engines(army.engines().ram() - giveGear.ram(), army.engines().tower() - giveGear.tower(),
+            army.engines().catapult() - giveGear.catapult()));
 
         Hex spawn = splitHex(campaign, army);
-        Army van = new Army(campaign.nextArmyId(), army.factionId(), army.payCityId(), spawn, army.formation(), generalId);
+        Army van = new Army(campaign.nextArmyId(), army.factionId(), army.payCityId(), spawn, order.formation(),
+            order.generalId());
         for (SlotId id : SlotId.values()) {
             van.slots().add(new FormationSlot(id, defaultTroop(id), 0, 0));
         }
-        fill(van, giveReady, giveHurt);
+        for (SlotPlan p : order.slots()) {
+            if (p.men() <= 0) {
+                continue;
+            }
+            FormationSlot fs = van.slot(p.slot());
+            fs.setTroop(p.troop());
+            fs.setMen(p.men());
+            if (p.officerId() != null) {
+                van.setCaptain(p.slot(), p.officerId());
+            }
+        }
+        for (Map.Entry<TroopType, Integer> e : giveHurt.entrySet()) {
+            if (e.getValue() <= 0) {
+                continue;
+            }
+            FormationSlot slot = van.slots().stream().filter(s -> s.troop() == e.getKey() && s.men() > 0)
+                .findFirst().orElse(van.slots().get(0));
+            slot.setWounded(slot.wounded() + e.getValue());
+        }
+        if (van.captain(SlotId.VANGUARD) == null) {
+            van.setCaptain(SlotId.VANGUARD, order.generalId());
+        }
         van.setFood(food);
         van.setEngines(giveGear);
         van.setTraining(army.training());
@@ -752,22 +838,253 @@ public final class Armies {
         van.setStatus(ArmyStatus.CAMP);
         van.setPath(List.of(spawn));
         van.setDuelEnabled(army.duelEnabled());
+        van.setStrategistId(order.strategistId());
+        van.lieutenantIds().addAll(order.lieutenantIds());
+        van.retinueIds().addAll(order.retinueIds());
         campaign.addArmy(van);
-        campaign.officer(generalId).placeInArmy(van.id(), OfficerRole.GENERAL);
-        van.setCaptain(SlotId.VANGUARD, generalId);
-        army.clearCaptain(generalId);
-        if (army.strategistId() != null && army.strategistId().equals(generalId)) {
-            army.setStrategistId(null);
+
+        campaign.officer(order.generalId()).placeInArmy(van.id(), OfficerRole.GENERAL);
+        if (order.strategistId() != null) {
+            campaign.officer(order.strategistId()).placeInArmy(van.id(), OfficerRole.STRATEGIST);
         }
-        army.lieutenantIds().remove(generalId);
-        army.retinueIds().remove(generalId);
-        rebuild(army);
+        for (String id : order.lieutenantIds()) {
+            campaign.officer(id).placeInArmy(van.id(), OfficerRole.LIEUTENANT);
+        }
+        for (String id : order.retinueIds()) {
+            campaign.officer(id).placeInArmy(van.id(), OfficerRole.RETINUE);
+        }
+        for (String id : allVanOfficers(order)) {
+            army.clearCaptain(id);
+            if (id.equals(army.strategistId())) {
+                army.setStrategistId(null);
+            }
+            army.lieutenantIds().remove(id);
+            army.retinueIds().remove(id);
+        }
         army.setInitialMen(army.men());
         if (army.captain(SlotId.VANGUARD) == null) {
             army.setCaptain(SlotId.VANGUARD, army.generalId());
         }
-        campaign.log(campaign.officer(generalId).name() + "分兵 " + van.men() + " 人，原军留下 " + army.men() + " 人。");
+        campaign.log(campaign.officer(order.generalId()).name() + "分兵 " + van.men() + " 人，原军留下 " + army.men() + " 人。");
         return van;
+    }
+
+    public static final int REFORM_GOLD = 50;
+
+    /** 不能布阵的原因；可以则为空。 */
+    public static Optional<String> reformBlocker(Campaign campaign, Army army) {
+        if (army.status() == ArmyStatus.RETREATING) {
+            return Optional.of("部队正在撤退");
+        }
+        if (engaged(campaign, army)) {
+            return Optional.of("接战中不能布阵");
+        }
+        City pay = campaign.city(army.payCityId());
+        if (pay == null || pay.gold() < REFORM_GOLD) {
+            return Optional.of("发饷城金不足 " + REFORM_GOLD);
+        }
+        return Optional.empty();
+    }
+
+    /** 布阵：只重排本军阵型、阵位与带队，兵力与兵种人数不变。 */
+    public static void reform(Campaign campaign, Army army, Formation formation, List<SlotPlan> slots) {
+        String err = reformBlocker(campaign, army).orElse(null);
+        if (err != null) {
+            throw new IllegalStateException(err);
+        }
+        EnumMap<TroopType, Integer> before = troopStock(army);
+        EnumMap<TroopType, Integer> after = new EnumMap<>(TroopType.class);
+        java.util.Set<SlotId> seen = new java.util.HashSet<>();
+        java.util.Set<String> captains = new java.util.HashSet<>();
+        List<String> officers = officersOf(campaign, army).stream().map(Officer::id).toList();
+        int men = 0;
+        for (SlotPlan p : slots) {
+            if (p.men() < 0) {
+                throw new IllegalStateException("阵位人数不能为负");
+            }
+            if (!seen.add(p.slot())) {
+                throw new IllegalStateException(p.slot().label() + "重复编成");
+            }
+            if (p.officerId() != null) {
+                if (!officers.contains(p.officerId())) {
+                    throw new IllegalStateException("带队武将须在本军");
+                }
+                if (!captains.add(p.officerId())) {
+                    throw new IllegalStateException("同一武将不能带领两个阵位");
+                }
+            }
+            men += p.men();
+            if (p.men() > 0) {
+                after.merge(p.troop(), p.men(), Integer::sum);
+            }
+        }
+        if (men != army.men()) {
+            throw new IllegalStateException("布阵不能增减兵力");
+        }
+        for (TroopType t : TroopType.values()) {
+            int left = before.get(t) == null ? 0 : before.get(t);
+            int right = after.get(t) == null ? 0 : after.get(t);
+            if (left != right) {
+                throw new IllegalStateException("布阵不能改各兵种人数");
+            }
+        }
+        EnumMap<TroopType, Integer> hurt = new EnumMap<>(TroopType.class);
+        for (FormationSlot s : army.slots()) {
+            hurt.merge(s.troop(), s.wounded(), Integer::sum);
+            s.setMen(0);
+            s.setWounded(0);
+            army.setCaptain(s.slot(), null);
+        }
+        army.setFormation(formation);
+        for (SlotPlan p : slots) {
+            if (p.men() <= 0) {
+                continue;
+            }
+            FormationSlot fs = army.slot(p.slot());
+            fs.setTroop(p.troop());
+            fs.setMen(p.men());
+            if (p.officerId() != null) {
+                army.setCaptain(p.slot(), p.officerId());
+            }
+        }
+        for (Map.Entry<TroopType, Integer> e : hurt.entrySet()) {
+            if (e.getValue() <= 0) {
+                continue;
+            }
+            FormationSlot slot = army.slots().stream().filter(s -> s.troop() == e.getKey() && s.men() > 0)
+                .findFirst().orElse(army.slots().get(0));
+            slot.setWounded(slot.wounded() + e.getValue());
+        }
+        if (army.captain(SlotId.VANGUARD) == null) {
+            army.setCaptain(SlotId.VANGUARD, army.generalId());
+        }
+        City pay = campaign.city(army.payCityId());
+        pay.setGold(pay.gold() - REFORM_GOLD);
+        army.setFatigue(Math.min(100, army.fatigue() + 2));
+        campaign.log(campaign.bannerText(army) + "字旗布阵，耗金 " + REFORM_GOLD + "。");
+    }
+
+    private static SplitOrder defaultSplitOrder(Army army, String generalId, int men) {
+        int total = Math.max(1, army.men());
+        EnumMap<TroopType, Integer> give = new EnumMap<>(TroopType.class);
+        int got = 0;
+        List<TroopType> types = new ArrayList<>();
+        for (TroopType t : TroopType.values()) {
+            int have = 0;
+            for (FormationSlot s : army.slots()) {
+                if (s.troop() == t) {
+                    have += s.men();
+                }
+            }
+            if (have <= 0) {
+                continue;
+            }
+            int take = have * men / total;
+            give.put(t, take);
+            got += take;
+            types.add(t);
+        }
+        int diff = men - got;
+        for (TroopType t : types) {
+            if (diff == 0) {
+                break;
+            }
+            int have = 0;
+            for (FormationSlot s : army.slots()) {
+                if (s.troop() == t) {
+                    have += s.men();
+                }
+            }
+            int room = diff > 0 ? have - give.get(t) : give.get(t);
+            if (room <= 0) {
+                continue;
+            }
+            int step = Math.min(room, Math.abs(diff));
+            give.put(t, give.get(t) + (diff > 0 ? step : -step));
+            diff += diff > 0 ? -step : step;
+        }
+        give.entrySet().removeIf(e -> e.getValue() <= 0);
+        return new SplitOrder(generalId, null, List.of(), List.of(), army.formation(),
+            layout(army.formation(), give), null, null);
+    }
+
+    private static int defaultSplitFood(Army army, int men) {
+        return army.men() <= 0 ? 0 : army.food() * men / army.men();
+    }
+
+    private static Engines defaultSplitEngines(Army army, int men) {
+        int total = Math.max(1, army.men());
+        Engines gear = army.engines();
+        return new Engines(gear.ram() * men / total, gear.tower() * men / total, gear.catapult() * men / total);
+    }
+
+    private static EnumMap<TroopType, Integer> troopStock(Army army) {
+        EnumMap<TroopType, Integer> m = new EnumMap<>(TroopType.class);
+        for (FormationSlot s : army.slots()) {
+            m.merge(s.troop(), s.men(), Integer::sum);
+        }
+        return m;
+    }
+
+    private static int troopWounded(Army army, TroopType troop) {
+        int n = 0;
+        for (FormationSlot s : army.slots()) {
+            if (s.troop() == troop) {
+                n += s.wounded();
+            }
+        }
+        return n;
+    }
+
+    private static void deductTroop(Army army, TroopType troop, int men, int wounded) {
+        int left = men;
+        int hurt = wounded;
+        for (FormationSlot s : army.slots()) {
+            if (s.troop() != troop || left <= 0) {
+                continue;
+            }
+            int take = Math.min(s.men(), left);
+            s.setMen(s.men() - take);
+            left -= take;
+            int drop = Math.min(s.wounded(), hurt);
+            s.setWounded(s.wounded() - drop);
+            hurt -= drop;
+        }
+        if (hurt > 0) {
+            for (FormationSlot s : army.slots()) {
+                if (s.troop() != troop) {
+                    continue;
+                }
+                int drop = Math.min(s.wounded(), hurt);
+                s.setWounded(s.wounded() - drop);
+                hurt -= drop;
+            }
+        }
+    }
+
+    private static List<String> allVanOfficers(SplitOrder order) {
+        List<String> all = new ArrayList<>();
+        all.add(order.generalId());
+        if (order.strategistId() != null) {
+            all.add(order.strategistId());
+        }
+        all.addAll(order.lieutenantIds());
+        all.addAll(order.retinueIds());
+        return all;
+    }
+
+    private static boolean engaged(Campaign campaign, Army army) {
+        for (Army o : campaign.armies()) {
+            if (campaign.hostile(army.factionId(), o.factionId()) && HexMath.distance(o.hex(), army.hex()) == 1) {
+                return true;
+            }
+        }
+        for (City c : campaign.cities()) {
+            if (campaign.hostile(army.factionId(), c.factionId()) && HexMath.distance(c.hex(), army.hex()) == 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 不能合兵的原因；可以则为空。join 并入 keep。 */

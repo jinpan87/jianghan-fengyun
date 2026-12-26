@@ -81,6 +81,9 @@ public final class WarRunner {
         movedToday.clear();
         foughtToday.clear();
         campaign.clearDailyCombat();
+        for (Army a : campaign.armies()) {
+            a.clearMarch();
+        }
         out.add(new WarEvent.DayStart(day, campaign.raining()));
         List<Runnable> plan = new ArrayList<>();
         plan.add(this::supply);
@@ -342,7 +345,7 @@ public final class WarRunner {
             }
             City city = campaign.cityAt(next).orElse(null);
             int cost = Marching.enterCost(campaign.map(), a.hex(), next, troops, campaign.raining(),
-                campaign.hasFerry(a.hex()), a.embarked() || campaign.map().sailable(a.hex()),
+                campaign.hasFerry(a.hex()), a.embarked() || Marching.openWater(campaign.map(), a.hex()),
                 campaign.hasFerry(next));
             if (city != null && !city.factionId().equals(a.factionId())) {
                 // 敌城不进，停在城下围攻
@@ -356,7 +359,8 @@ public final class WarRunner {
             a.setMoveLeft(a.moveLeft() - cost);
             Hex from = a.hex();
             a.setHex(next);
-            a.setEmbarked(campaign.map().sailable(next));
+            a.noteMarch(from);
+            a.setEmbarked(Marching.openWater(campaign.map(), next));
             a.advancePath();
             movedToday.add(a.id());
             out.add(new WarEvent.Move(a.id(), from, next));
@@ -413,16 +417,27 @@ public final class WarRunner {
             for (int j = i + 1; j < all.size(); j++) {
                 Army a = all.get(i);
                 Army b = all.get(j);
-                if (!campaign.hostile(a.factionId(), b.factionId()) || HexMath.distance(a.hex(), b.hex()) != 1) {
+                if (!campaign.hostile(a.factionId(), b.factionId())) {
+                    continue;
+                }
+                int dist = HexMath.distance(a.hex(), b.hex());
+                if (dist != 1 && dist != 2) {
                     continue;
                 }
                 String ia = a.id();
                 String ib = b.id();
+                boolean melee = dist == 1;
                 plan.add(() -> {
                     Army x = campaign.army(ia);
                     Army y = campaign.army(ib);
-                    if (x.active() && y.active() && HexMath.distance(x.hex(), y.hex()) == 1) {
+                    if (!x.active() || !y.active()) {
+                        return;
+                    }
+                    int now = HexMath.distance(x.hex(), y.hex());
+                    if (melee && now == 1) {
                         fight(x, y);
+                    } else if (!melee && now == 2) {
+                        volley(x, y);
                     }
                 });
             }
@@ -463,6 +478,40 @@ public final class WarRunner {
         }
         hurtGarrison(a);
         hurtGarrison(b);
+    }
+
+    /** 距离 2 的后军弓兵远射。双方都未与对方相邻时才发生。 */
+    private void volley(Army a, Army b) {
+        if (!campaign.hostile(a.factionId(), b.factionId())) {
+            return;
+        }
+        if (!Combat.canVolley(a) && !Combat.canVolley(b)) {
+            return;
+        }
+        int aBefore = a.men();
+        int bBefore = b.men();
+        Strike ab = a.status() == ArmyStatus.RETREATING || !Combat.canVolley(a)
+            ? Strike.NONE : Combat.fieldVolley(campaign, a, b);
+        Strike ba = b.status() == ArmyStatus.RETREATING || !Combat.canVolley(b)
+            ? Strike.NONE : Combat.fieldVolley(campaign, b, a);
+        if (ab.applied() == 0 && ba.applied() == 0) {
+            return;
+        }
+        foughtToday.add(a.id());
+        foughtToday.add(b.id());
+        a.setMorale(a.morale() - (int) Math.ceil(60.0 * ba.applied() / Math.max(1, a.men() + ba.applied())));
+        b.setMorale(b.morale() - (int) Math.ceil(60.0 * ab.applied() / Math.max(1, b.men() + ab.applied())));
+        out.add(new WarEvent.Clash(a.id(), b.id(), ab, ba, aBefore, a.men(), bBefore, b.men()));
+        campaign.addBattleLoss(a.factionId(), Math.max(0, aBefore - a.men()));
+        campaign.addBattleLoss(b.factionId(), Math.max(0, bBefore - b.men()));
+        campaign.log("远射：" + armyName(a) + "与" + armyName(b) + "交锋，损失 " + (aBefore - a.men()) + " / "
+            + (bBefore - b.men()) + "。");
+        if (a.men() <= 0) {
+            wipe(a, b.factionId());
+        }
+        if (b.men() <= 0 && b.active()) {
+            wipe(b, a.factionId());
+        }
     }
 
     /** 交战会损耗脚下营垒或城寨的耐久，拆毁后据点退回空位。 */
@@ -535,11 +584,7 @@ public final class WarRunner {
     private void capture(Army army, City city) {
         String old = city.factionId();
         String winner = army.factionId();
-        for (Officer o : campaign.officers()) {
-            if (city.id().equals(o.cityId())) {
-                o.capture(winner, city.id());
-            }
-        }
+        CaptiveDisposition.captureCityOfficers(campaign, city, winner);
         city.setGovernorId(null);
         for (TroopType t : TroopType.values()) {
             city.pool().setReady(t, 0);
@@ -561,6 +606,7 @@ public final class WarRunner {
         out.add(new WarEvent.Move(army.id(), from, city.hex()));
         out.add(new WarEvent.Capture(army.id(), city.id(), old, winner));
         campaign.log(city.name() + "易主：" + campaign.factionName(old) + " → " + campaign.factionName(winner) + "。");
+        CaptiveDisposition.afterCapture(campaign, city, old, winner);
         checkOver();
     }
 

@@ -55,10 +55,10 @@ public final class ChinaGeography {
     // 山川、河流、湖泊都是真实地形，城与山川的相对位置因此与史实一致。
     static final Place XUCHANG = new Place("xuchang", "许昌", 113.83, 34.03);     // 颍川许县
     static final Place XIANGYANG = Place.onRiver("xiangyang", "襄阳", 112.13, 32.03, "汉水", true); // 汉水南岸，对岸樊城
-    static final Place HEFEI = new Place("hefei", "合肥", 117.25, 31.87);         // 淮南，濒巢湖，北有淝水
+    static final Place HEFEI = new Place("hefei", "合肥", 117.42, 31.92);         // 《三国志10》合肥在庐江东北
     static final Place CHAISANG = Place.onRiver("chaisang", "柴桑", 115.98, 29.70, "长江", true);   // 长江南岸，彭蠡泽口
     static final Place JIANYE = Place.onRiver("jianye", "建业", 118.78, 32.06, "长江", true);       // 秣陵，长江南岸
-    static final Place LUJIANG = Place.onRiver("lujiang", "庐江", 117.20, 31.22, "长江", false);     // 庐江郡舒县，大别山东南
+    static final Place LUJIANG = Place.onRiver("lujiang", "庐江", 116.92, 31.28, "长江", false);     // 《三国志10》在长江北岸，合肥西南、石亭与寻阳之间
     static final Place JIANGLING = Place.onRiver("jiangling", "江陵", 112.20, 30.35, "长江", false); // 长江北岸，荆州治所
     static final Place CHENGDU = new Place("chengdu", "成都", 104.07, 30.67);     // 岷江平原
     static final Place YONGAN = Place.onRiver("yongan", "永安", 109.49, 31.04, "长江", false);       // 白帝城，瞿塘峡口
@@ -134,7 +134,7 @@ public final class ChinaGeography {
         seat(new Place("wan", "宛", 112.53, 33.00), "荆州", BLANK, CityTier.PREFECTURE),
         seat(new Place("xinye", "新野", 112.36, 32.52), "荆州", BLANK, CityTier.PREFECTURE),
         seat(XIANGYANG, "荆州", LIUBIAO, CityTier.PROVINCE),
-        seat(new Place("jiangxia", "江夏", 114.30, 30.58), "荆州", LIUBIAO, CityTier.PREFECTURE),
+        seat(new Place("jiangxia", "江夏", 114.58, 30.74), "荆州", LIUBIAO, CityTier.PREFECTURE), // 《三国志10》在长江北岸，夏口以北
         seat(new Place("shangyong", "上庸", 110.23, 32.23), "荆州", BLANK, CityTier.PREFECTURE),
         seat(JIANGLING, "荆州", LIUBIAO, CityTier.PREFECTURE),
         seat(new Place("changsha", "长沙", 112.98, 28.20), "荆州", BLANK, CityTier.PROVINCE),

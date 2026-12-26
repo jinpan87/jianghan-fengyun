@@ -50,9 +50,12 @@ class CrushSurrenderTest {
             .filter(h -> campaign.map().contains(h) && Armies.passable(campaign, h)
                 && campaign.cityAt(h).isEmpty() && !campaign.map().sailable(h))
             .findFirst().orElseThrow();
+        for (TroopType t : TroopType.values()) {
+            city.pool().setReady(t, Math.min(city.pool().ready(t), 300));
+        }
         int garrison = Combat.garrisonMen(city);
         Army army = Armies.sortie(campaign, new Armies.Sortie(home.id(), general.id(), null, List.of(), List.of(),
-            Formation.BALANCED, List.of(new SlotPlan(SlotId.VANGUARD, TroopType.INFANTRY, Math.min(4000, garrison * 3))),
+            Formation.BALANCED, List.of(new SlotPlan(SlotId.VANGUARD, TroopType.INFANTRY, Math.min(4000, Math.max(1, garrison * 3)))),
             800, stand, null));
         army.setHex(stand);
         assertTrue(Surrender.cityBlocker(campaign, army, city).isEmpty());
